@@ -1,0 +1,8 @@
+{
+  "appId": "com.mahajanent.clinic",
+  "appName": "Mahajan ENT Clinic",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
