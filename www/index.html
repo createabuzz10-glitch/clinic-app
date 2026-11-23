@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Mahajan E.N.T. Clinic Portal</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-gradient: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%);
+      --success: #16a34a;
+      --success-gradient: linear-gradient(135deg, #15803d 0%, #22c55e 100%);
+      --whatsapp-gradient: linear-gradient(135deg, #059669 0%, #10b981 100%);
+      --warning: #d97706;
+      --danger: #dc2626;
+      --card-bg: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #cbd5e1;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { background: #f8fafc; padding: 0; margin: 0; color: var(--text-main); min-height: 100vh; width: 100%; font-size: 14px; }
+    .main-container { background: #ffffff; padding: 10px 10px 24px 10px; width: 100%; max-width: 100%; margin: 0; min-height: 100vh; }
+    .app-header { text-align: center; margin-bottom: 10px; background: var(--primary-gradient); padding: 12px 8px; border-radius: 12px; color: #ffffff; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
+    .app-header h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: 0.3px; }
+    .app-header p { margin: 2px 0 0 0; font-size: 11px; color: #93c5fd; font-weight: 600; }
+    .tabs { display: flex; gap: 4px; margin-bottom: 12px; background: #f1f5f9; padding: 4px; border-radius: 12px; border: 1px solid var(--border-color); }
+    .tab { flex: 1; padding: 10px 2px; border: none; border-radius: 9px; font-weight: 800; font-size: 12px; background: transparent; color: #475569; cursor: pointer; text-align: center; transition: all 0.2s ease; }
+    .tab.active { background: var(--primary); color: #ffffff; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.4); }
+    label { font-size: 12px; font-weight: 700; display: block; margin-top: 8px; color: #334155; }
+    input, select { width: 100%; padding: 11px; border: 2px solid var(--border-color); border-radius: 10px; font-size: 14px; background: #f8fafc; margin-top: 3px; color: #0f172a; font-weight: 600; }
+    input:focus, select:focus { border-color: var(--primary); background: #ffffff; outline: none; }
+    .scard { background: #ffffff; border: 2px solid #e2e8f0; border-left: 6px solid var(--success); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+    .scard.low { border-left-color: #f59e0b; background: #fffbeb; }
+    .scard.disc { border-left-color: #ea580c; background: #fff7ed; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 800; margin-top: 4px; }
+    .ibox { background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 12px; padding: 10px; margin-top: 8px; position: relative; }
+    .bdel { position: absolute; top: 6px; right: 6px; background: #ef4444; color: #ffffff; border: none; border-radius: 50%; width: 26px; height: 26px; font-weight: bold; cursor: pointer; }
+    .g3 { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 6px; margin-top: 4px; }
+    .sbox { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border: 2px solid #93c5fd; border-radius: 12px; padding: 12px; margin-top: 12px; font-size: 13px; }
+    .sline { display: flex; justify-content: space-between; margin-bottom: 5px; font-weight: 700; }
+    .bsub { background: var(--primary-gradient); color: #ffffff; border: none; padding: 13px; border-radius: 12px; font-size: 15px; font-weight: 800; width: 100%; margin-top: 12px; cursor: pointer; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
+    .btn-grn { background: var(--success-gradient); box-shadow: 0 4px 14px rgba(22, 163, 74, 0.35); }
+    .btn-wa { background: var(--whatsapp-gradient); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35); }
+    .sub-tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
+    .sbtn { flex: 1; min-width: 45%; padding: 8px 4px; border: 2px solid var(--border-color); border-radius: 9px; font-size: 11px; font-weight: 800; background: #f1f5f9; color: #475569; cursor: pointer; text-align: center; }
+    .sbtn.active { background: var(--success); color: #ffffff; border-color: var(--success); }
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.75); z-index: 9999; align-items: center; justify-content: center; padding: 12px; }
+    .modal-card { background: #ffffff; border-radius: 16px; padding: 16px; width: 100%; max-width: 100%; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 40px rgba(0,0,0,0.4); border: 2px solid var(--primary); }
+    .bill-preview-header { text-align: center; border-bottom: 2px dashed #cbd5e1; padding-bottom: 8px; margin-bottom: 10px; }
+    .preview-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    .preview-table th, .preview-table td { border-bottom: 1px solid #e2e8f0; padding: 6px 2px; text-align: left; }
+    .preview-table th { color: var(--text-muted); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="main-container">
+    <div class="app-header">
+      <h2>🏥 MAHAJAN E.N.T. CLINIC</h2>
+      <p>Smart Mobile Stock & Billing Portal</p>
+    </div>
+    <div class="tabs">
+      <button type="button" class="tab active" id="bS" onclick="swTab('s')">📦 Stock Check</button>
+      <button type="button" class="tab" id="bB" onclick="swTab('b')">🧾 New Bill</button>
+      <button type="button" class="tab" id="bI" onclick="swTab('i')">📥 Stock Log</button>
+    </div>
+
+    <!-- 1. Stock Checker -->
+    <div id="vS">
+      <input type="text" id="tSrch" placeholder="🔍 Search medicine name..." oninput="fStock()">
+      <select id="dMed" onchange="pMed()" style="margin-top:6px;"><option value="">-- Select medicine from list --</option></select>
+      <div id="cStock" style="margin-top:10px;"><p style="text-align:center;color:#64748b;font-weight:600;">Loading stock data...</p></div>
+    </div>
+
+    <!-- 2. Billing -->
+    <div id="vB" style="display:none;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+        <div><label>Receipt No:</label><input type="text" id="rNo" readonly style="background:#e2e8f0;font-weight:bold;"></div>
+        <div><label>Date (IST):</label><input type="date" id="pD"></div>
+      </div>
+      <label>Patient Name:</label><input type="text" id="pNm" placeholder="Enter patient full name...">
+      <label style="color:#059669;">📱 Patient WhatsApp Mobile No:</label><input type="tel" id="pMb" placeholder="Enter 10-digit mobile number for WhatsApp PDF...">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;">
+        <div>
+          <label style="color:var(--primary);">💳 Payment Mode:</label>
+          <select id="payModeSel">
+            <option value="Cash">Cash</option>
+            <option value="Online">Online</option>
+          </select>
+        </div>
+        <div>
+          <label style="color:var(--primary);">🏦 Paid To Account:</label>
+          <select id="paidToSel">
+            <option value="">-- Cash / None --</option>
+            <option value="HUF">HUF</option>
+            <option value="Ajay">Ajay</option>
+            <option value="Jasjyot Kaur">Jasjyot Kaur</option>
+          </select>
+        </div>
+      </div>
+      <label style="margin-top:8px;color:var(--primary);">👨‍⚕️ Select Doctor (For Stamp):</label>
+      <select id="docSel">
+        <option value="">-- No doctor stamp --</option>
+        <option value="Gaurav">Dr. Gaurav Mahajan</option>
+        <option value="Jasjyot">Dr. Jasjyot Kaur</option>
+      </select>
+      <label style="margin-top:8px;color:var(--primary);">💊 Medicines (In-Stock Only):</label>
+      <datalist id="medDatalist"></datalist>
+      <div id="mList"></div>
+      <button type="button" style="background:var(--success);color:#fff;border:none;padding:10px;border-radius:10px;font-weight:bold;width:100%;margin-top:8px;cursor:pointer;" onclick="aRow()">+ Add More Medicine</button>
+
+      <label style="margin-top:10px;color:#1e40af;">💼 Consultation Charges:</label>
+      <select id="consultSel" onchange="cTot()">
+        <option value="0" selected>-- No Consultation (₹0) --</option>
+        <option value="600">Consultation (₹600)</option>
+        <option value="custom">Manual Entry</option>
+      </select>
+      <div id="consultInputBox" style="display:none;margin-top:4px;">
+        <input type="number" id="consultCustomAmt" placeholder="Enter consultation amount (₹)..." oninput="cTot()">
+      </div>
+
+      <label style="margin-top:8px;color:#1e40af;">⚡ Procedure / Additional Charges:</label>
+      <select id="extraType" onchange="cTot()">
+        <option value="none">-- No additional charges --</option>
+        <option value="fb_removal">Foreign Body Removal</option>
+        <option value="ear_cleaning">Ear Cleaning Charges</option>
+        <option value="laryngoscopy">Laryngoscopy Charges</option>
+        <option value="custom">Other / Manual Entry</option>
+      </select>
+      <div id="extraInputBox" style="display:none;margin-top:4px;">
+        <input type="text" id="extraCustomName" placeholder="Type charge name (e.g. Minor Dressing)..." oninput="cTot()" style="display:none;margin-bottom:4px;">
+        <input type="number" id="extraCustomAmt" placeholder="Enter amount (₹)..." oninput="cTot()">
+      </div>
+
+      <div class="sbox">
+        <div class="sline"><span>Medicine Subtotal:</span><span id="lTot">₹0.00</span></div>
+        <div class="sline" style="color:#ef4444;"><span>Discount (10%):</span><span id="lDsc">-₹0.00</span></div>
+        <div class="sline" style="color:var(--success);font-weight:bold;"><span>Net Medicine Total:</span><span id="lNetMed">₹0.00</span></div>
+        <div class="sline" id="consultLine" style="display:none;color:var(--primary);"><span>Consultation:</span><span id="lConsult">₹0.00</span></div>
+        <div class="sline" id="extraLine" style="display:none;color:#d97706;"><span id="lExtraLabel">Extra Charges:</span><span id="lExtra">₹0.00</span></div>
+        <div class="sline" style="font-weight:800;font-size:15px;color:var(--success);border-top:2px dashed #93c5fd;padding-top:6px;margin-top:4px;"><span>Grand Total:</span><span id="lGrd">₹0.00</span></div>
+      </div>
+
+      <button type="button" class="bsub" id="bPreview" onclick="openBillPreview()">📄 Preview Bill</button>
+      <div id="stArea" style="margin-top:8px;text-align:center;"></div>
+    </div>
+
+    <!-- 3. Stock Log & Dues -->
+    <div id="vI" style="display:none;">
+      <div class="sub-tabs">
+        <button type="button" class="sbtn active" id="subNew" onclick="swSub('new')">+ New Stock In</button>
+        <button type="button" class="sbtn" id="subUpd" onclick="swSub('upd')">🔍 Update Bill</button>
+        <button type="button" class="sbtn" id="subDues" onclick="swSub('dues')">⏳ Unpaid Dues</button>
+        <button type="button" class="sbtn" id="subMedSrch" onclick="swSub('medSrch')">💊 Search Invoices</button>
+      </div>
+
+      <div id="panelNew">
+        <label>📅 Date (Today):</label><input type="date" id="inDate">
+        <label>💊 Medicine Name (Select from Master Stock):</label>
+        <select id="inMedName"><option value="">-- Select medicine --</option></select>
+        <label>📦 Quantity (Full Integer):</label><input type="number" id="inQty" placeholder="e.g. 10">
+        <label>🎁 Bonus Scheme (e.g. 10+2):</label><input type="text" id="inScheme" placeholder="e.g. 10+2">
+        <label>🏷️ Batch Number:</label><input type="text" id="inBatch" placeholder="Batch number">
+        <label>📄 Bill No / Supplier Invoice:</label><input type="text" id="inBillNo" placeholder="Bill number">
+        <label>💵 Total Amount (₹):</label><input type="number" step="0.01" id="inAmount" placeholder="e.g. 2455.40">
+        <label>🏢 MR & Company:</label><input type="text" id="inCompanyMr" placeholder="e.g. Pradeep (Sun Pharma)">
+        <button type="button" class="bsub btn-grn" id="bSaveStock" onclick="doStockIn()">💾 Save Unpaid Stock In</button>
+      </div>
+
+      <div id="panelUpd" style="display:none;">
+        <label>🔍 Enter Bill Number:</label>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="srchBillNo" placeholder="e.g. A000280">
+          <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;" onclick="searchBill()">Search</button>
+        </div>
+        <div id="updCard" style="display:none;margin-top:10px;background:#f8fafc;border:2px solid var(--success);border-radius:12px;padding:10px;">
+          <input type="hidden" id="updRowNumber">
+          <div style="font-size:13px;font-weight:bold;color:var(--text-main);" id="updHead"></div>
+          <div style="font-size:11px;color:#64748b;margin-bottom:8px;font-weight:600;" id="updSub"></div>
+          <label>💰 Bill Status:</label><select id="updBillStatus"><option value="Paid">Paid</option><option value="Unpaid">Unpaid</option></select>
+          <label>📦 Stock Status:</label><select id="updStockStatus"><option value="In Stock">In Stock</option><option value="Low Stock">Low Stock</option><option value="Sold Out">Sold Out</option></select>
+          <label>📅 Payment Date:</label><input type="text" id="updPayDate" placeholder="04 September 2026">
+          <label>💳 Transaction No:</label><input type="text" id="updTxnNo" placeholder="UPI / UTR No">
+          <button type="button" class="bsub btn-grn" id="bUpdateBill" onclick="doUpdateBill()">💾 Update Bill</button>
+        </div>
+      </div>
+
+      <div id="panelDues" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h4 style="margin:4px 0;color:var(--danger);">⏳ Unpaid Supplier Bills (Dues)</h4>
+          <button type="button" onclick="loadUnpaidDues()" style="padding:4px 8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;">🔄 Refresh</button>
+        </div>
+        <div id="duesListArea" style="margin-top:8px;">
+          <p style="text-align:center;color:#64748b;">Loading live dues...</p>
+        </div>
+      </div>
+
+      <div id="panelMedSrch" style="display:none;">
+        <label>🔍 Search Supplier Bills by Medicine Name:</label>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="srchMedBillQuery" placeholder="e.g. Moxclav or Sinomet...">
+          <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;" onclick="doSearchBillsByMed()">Search</button>
+        </div>
+        <div id="medBillResults" style="margin-top:10px;"></div>
+      </div>
+
+      <div id="stInMsg" style="margin-top:10px;text-align:center;font-weight:bold;font-size:13px;"></div>
+    </div>
+  </div>
+
+  <!-- Bill Preview Modal -->
+  <div class="modal-overlay" id="previewModal">
+    <div class="modal-card">
+      <div class="bill-preview-header">
+        <h3 style="margin:0;color:#1e3a8a;">🏥 MAHAJAN E.N.T. CLINIC</h3>
+        <p style="margin:2px 0;font-size:11px;color:#0d9488;font-weight:bold;">Receipt Preview</p>
+      </div>
+      <div id="previewBody" style="font-size:12px;"></div>
+      <div style="display:flex;gap:6px;margin-top:14px;">
+        <button type="button" onclick="closeBillPreview()" style="flex:1;padding:10px;background:#e2e8f0;color:#334155;border:none;border-radius:10px;font-weight:bold;cursor:pointer;">✏️ Edit</button>
+        <button type="button" class="bsub btn-grn" id="bConfirmBill" onclick="confirmBillSubmit()" style="flex:1.2;margin:0;padding:10px;">✅ Confirm & Save PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbyqXol264rra-DPH_j6l_JROenNb-L0VOYAVpFYhKMaGZrmsYXTLabBkoBZWCvMTRs/exec";
+
+    async function callApi(action, payload) {
+      const response = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: action, payload: payload }),
+        redirect: "follow"
+      });
+      const json = await response.json();
+      if (!json.ok) throw new Error(json.error || "Server error");
+      return json.data;
+    }
+
+    var mData=[], rCount=0, currentBillPayload=null, lastGeneratedReceipt=null;
+
+    function getLocalTodayString() {
+      var now = new Date();
+      var year = now.getFullYear();
+      var month = String(now.getMonth() + 1).padStart(2, '0');
+      var day = String(now.getDate()).padStart(2, '0');
+      return year + '-' + month + '-' + day;
+    }
+
+    window.onload = function() {
+      try {
+        var t = getLocalTodayString();
+        document.getElementById("pD").value = t;
+        document.getElementById("inDate").value = t;
+        document.getElementById("rNo").value = "INV-" + Math.floor(1000 + Math.random() * 9000);
+      } catch(e){}
+
+      callApi("fetchMasterStock", null)
+        .then(function(r){
+          mData = r || [];
+          pDrop(mData);
+          rCards(mData);
+          aRow();
+        })
+        .catch(function(err){
+          document.getElementById("cStock").innerHTML = "<p style='color:red;text-align:center;'>Error: " + err.message + "</p>";
+        });
+    };
+
+    function swTab(t) {
+      document.getElementById("vS").style.display = (t === "s" ? "block" : "none");
+      document.getElementById("vB").style.display = (t === "b" ? "block" : "none");
+      document.getElementById("vI").style.display = (t === "i" ? "block" : "none");
+      document.getElementById("bS").className = "tab " + (t === "s" ? "active" : "");
+      document.getElementById("bB").className = "tab " + (t === "b" ? "active" : "");
+      document.getElementById("bI").className = "tab " + (t === "i" ? "active" : "");
+      if (t === "i") loadUnpaidDues();
+    }
+
+    function swSub(m) {
+      document.getElementById("panelNew").style.display = (m === "new" ? "block" : "none");
+      document.getElementById("panelUpd").style.display = (m === "upd" ? "block" : "none");
+      document.getElementById("panelDues").style.display = (m === "dues" ? "block" : "none");
+      document.getElementById("panelMedSrch").style.display = (m === "medSrch" ? "block" : "none");
+      document.getElementById("subNew").className = "sbtn " + (m === "new" ? "active" : "");
+      document.getElementById("subUpd").className = "sbtn " + (m === "upd" ? "active" : "");
+      document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
+      document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
+      document.getElementById("stInMsg").innerHTML = "";
+      if (m === "dues") loadUnpaidDues();
+    }
+
+    function pDrop(l) {
+      var d = document.getElementById("dMed");
+      var inM = document.getElementById("inMedName");
+      var datalist = document.getElementById("medDatalist");
+      d.innerHTML = "<option value=''>-- Select medicine from list --</option>";
+      if (inM) inM.innerHTML = "<option value=''>-- Select medicine --</option>";
+      if (datalist) datalist.innerHTML = "";
+
+      for (var i = 0; i < l.length; i++) {
+        var item = l[i];
+        var isDisc = (item.discontinue && item.discontinue.toString().toLowerCase() === 'yes');
+        var numStk = (item.numStock !== undefined) ? item.numStock : parseFloat(item.stock || 0);
+        var stockDisp = item.stockStr || item.stock || "0";
+        var isSoldOut = (stockDisp === "0" || stockDisp === "" || stockDisp.toLowerCase().indexOf("sold out") > -1);
+        var hasStock = !isSoldOut && numStk > 0;
+
+        if (!isDisc || (isDisc && hasStock)) {
+          var label = item.name + " (" + i
