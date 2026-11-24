@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbyqXol264rra-DPH_j6l_JROenNb-L0VOYAVpFYhKMaGZrmsYXTLabBkoBZWCvMTRs/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbyyNHMRH8FS757CXfb1Zdvro1n-dXTyj0tV46q6gVGuOyYesHFq5OpUCtTfXjZcIso/exec";
 
 async function callApi(action, payload) {
   const response = await fetch(API_URL, {
