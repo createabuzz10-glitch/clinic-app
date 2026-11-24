@@ -59,20 +59,22 @@
       <h2>🏥 MAHAJAN E.N.T. CLINIC</h2>
       <p>Smart Mobile Stock & Billing Portal</p>
     </div>
+
     <div class="tabs">
       <button type="button" class="tab active" id="bS" onclick="swTab('s')">📦 Stock Check</button>
       <button type="button" class="tab" id="bB" onclick="swTab('b')">🧾 New Bill</button>
       <button type="button" class="tab" id="bI" onclick="swTab('i')">📥 Stock Log</button>
     </div>
 
-    <!-- 1. Stock Checker -->
     <div id="vS">
-      <input type="text" id="tSrch" placeholder="🔍 Search medicine name..." oninput="fStock()">
+      <div style="display:flex;gap:6px;">
+        <input type="text" id="tSrch" placeholder="🔍 Search medicine name..." oninput="fStock()">
+        <button type="button" onclick="loadStock()" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 12px;font-weight:bold;margin-top:3px;cursor:pointer;">🔄</button>
+      </div>
       <select id="dMed" onchange="pMed()" style="margin-top:6px;"><option value="">-- Select medicine from list --</option></select>
       <div id="cStock" style="margin-top:10px;"><p style="text-align:center;color:#64748b;font-weight:600;">Loading stock data...</p></div>
     </div>
 
-    <!-- 2. Billing -->
     <div id="vB" style="display:none;">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
         <div><label>Receipt No:</label><input type="text" id="rNo" readonly style="background:#e2e8f0;font-weight:bold;"></div>
@@ -140,12 +142,10 @@
         <div class="sline" id="extraLine" style="display:none;color:#d97706;"><span id="lExtraLabel">Extra Charges:</span><span id="lExtra">₹0.00</span></div>
         <div class="sline" style="font-weight:800;font-size:15px;color:var(--success);border-top:2px dashed #93c5fd;padding-top:6px;margin-top:4px;"><span>Grand Total:</span><span id="lGrd">₹0.00</span></div>
       </div>
-
       <button type="button" class="bsub" id="bPreview" onclick="openBillPreview()">📄 Preview Bill</button>
       <div id="stArea" style="margin-top:8px;text-align:center;"></div>
     </div>
 
-    <!-- 3. Stock Log & Dues -->
     <div id="vI" style="display:none;">
       <div class="sub-tabs">
         <button type="button" class="sbtn active" id="subNew" onclick="swSub('new')">+ New Stock In</button>
@@ -208,7 +208,6 @@
     </div>
   </div>
 
-  <!-- Bill Preview Modal -->
   <div class="modal-overlay" id="previewModal">
     <div class="modal-card">
       <div class="bill-preview-header">
@@ -223,89 +222,6 @@
     </div>
   </div>
 
-  <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbyqXol264rra-DPH_j6l_JROenNb-L0VOYAVpFYhKMaGZrmsYXTLabBkoBZWCvMTRs/exec";
-
-    async function callApi(action, payload) {
-      const response = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: action, payload: payload }),
-        redirect: "follow"
-      });
-      const json = await response.json();
-      if (!json.ok) throw new Error(json.error || "Server error");
-      return json.data;
-    }
-
-    var mData=[], rCount=0, currentBillPayload=null, lastGeneratedReceipt=null;
-
-    function getLocalTodayString() {
-      var now = new Date();
-      var year = now.getFullYear();
-      var month = String(now.getMonth() + 1).padStart(2, '0');
-      var day = String(now.getDate()).padStart(2, '0');
-      return year + '-' + month + '-' + day;
-    }
-
-    window.onload = function() {
-      try {
-        var t = getLocalTodayString();
-        document.getElementById("pD").value = t;
-        document.getElementById("inDate").value = t;
-        document.getElementById("rNo").value = "INV-" + Math.floor(1000 + Math.random() * 9000);
-      } catch(e){}
-
-      callApi("fetchMasterStock", null)
-        .then(function(r){
-          mData = r || [];
-          pDrop(mData);
-          rCards(mData);
-          aRow();
-        })
-        .catch(function(err){
-          document.getElementById("cStock").innerHTML = "<p style='color:red;text-align:center;'>Error: " + err.message + "</p>";
-        });
-    };
-
-    function swTab(t) {
-      document.getElementById("vS").style.display = (t === "s" ? "block" : "none");
-      document.getElementById("vB").style.display = (t === "b" ? "block" : "none");
-      document.getElementById("vI").style.display = (t === "i" ? "block" : "none");
-      document.getElementById("bS").className = "tab " + (t === "s" ? "active" : "");
-      document.getElementById("bB").className = "tab " + (t === "b" ? "active" : "");
-      document.getElementById("bI").className = "tab " + (t === "i" ? "active" : "");
-      if (t === "i") loadUnpaidDues();
-    }
-
-    function swSub(m) {
-      document.getElementById("panelNew").style.display = (m === "new" ? "block" : "none");
-      document.getElementById("panelUpd").style.display = (m === "upd" ? "block" : "none");
-      document.getElementById("panelDues").style.display = (m === "dues" ? "block" : "none");
-      document.getElementById("panelMedSrch").style.display = (m === "medSrch" ? "block" : "none");
-      document.getElementById("subNew").className = "sbtn " + (m === "new" ? "active" : "");
-      document.getElementById("subUpd").className = "sbtn " + (m === "upd" ? "active" : "");
-      document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
-      document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
-      document.getElementById("stInMsg").innerHTML = "";
-      if (m === "dues") loadUnpaidDues();
-    }
-
-    function pDrop(l) {
-      var d = document.getElementById("dMed");
-      var inM = document.getElementById("inMedName");
-      var datalist = document.getElementById("medDatalist");
-      d.innerHTML = "<option value=''>-- Select medicine from list --</option>";
-      if (inM) inM.innerHTML = "<option value=''>-- Select medicine --</option>";
-      if (datalist) datalist.innerHTML = "";
-
-      for (var i = 0; i < l.length; i++) {
-        var item = l[i];
-        var isDisc = (item.discontinue && item.discontinue.toString().toLowerCase() === 'yes');
-        var numStk = (item.numStock !== undefined) ? item.numStock : parseFloat(item.stock || 0);
-        var stockDisp = item.stockStr || item.stock || "0";
-        var isSoldOut = (stockDisp === "0" || stockDisp === "" || stockDisp.toLowerCase().indexOf("sold out") > -1);
-        var hasStock = !isSoldOut && numStk > 0;
-
-        if (!isDisc || (isDisc && hasStock)) {
-          var label = item.name + " (" + i
+  <script src="app.js"></script>
+</body>
+</html>
