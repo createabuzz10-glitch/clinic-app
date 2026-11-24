@@ -430,4 +430,162 @@ function sendWhatsAppNow(mobileNum, pdfUrl, fileId, recNo, patientName, grandTot
 
   var messageText = "Hello " + (patientName || "Patient") + ",\n\n" +
     "Here is your receipt #" + (recNo || '') + " from Mahajan E.N.T. Clinic." +
-    (grandTotal ? "\nTotal Amount: ₹" + parseFloat(grandT
+    (grandTotal ? "\nTotal Amount: ₹" + parseFloat(grandTotal).toFixed(2) : "") + "\n\n" +
+    "📥 Download PDF Receipt:\n" + pdfUrl + "\n\nThank you!";
+
+  var waUrl = "https://wa.me/" + cleanPhone + "?text=" + encodeURIComponent(messageText);
+  window.open(waUrl, '_blank');
+}
+
+function doStockIn() {
+  var med = document.getElementById("inMedName").value;
+  var qtyInput = document.getElementById("inQty").value.trim();
+  if (!qtyInput || parseFloat(qtyInput) % 1 !== 0) { alert("⚠️ Please enter a whole integer for quantity!"); return; }
+  var qty = parseInt(qtyInput);
+  var scheme = document.getElementById("inScheme").value.trim();
+  var batch = document.getElementById("inBatch").value.trim();
+  var billNo = document.getElementById("inBillNo").value.trim();
+  var amt = document.getElementById("inAmount").value.trim();
+  var comp = document.getElementById("inCompanyMr").value.trim();
+  var dVal = document.getElementById("inDate").value;
+
+  if (!med || !qty) { alert("Please select medicine name and enter quantity!"); return; }
+  var btn = document.getElementById("bSaveStock");
+  btn.disabled = true; btn.textContent = "⏳ Saving...";
+  document.getElementById("stInMsg").innerHTML = "";
+
+  callApi("saveStockInEntry", {
+    date: dVal, medName: med, qty: qty, scheme: scheme, batch: batch || "No Batch", billNo: billNo || "-", amount: amt || 0, companyAndMr: comp || "-"
+  })
+  .then(function(msg) {
+    btn.disabled = false; btn.textContent = "💾 Save Unpaid Stock In";
+    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + msg + "</span>";
+    document.getElementById("inMedName").value = "";
+    document.getElementById("inQty").value = "";
+    document.getElementById("inScheme").value = "";
+    document.getElementById("inBatch").value = "";
+    document.getElementById("inBillNo").value = "";
+    document.getElementById("inAmount").value = "";
+    document.getElementById("inCompanyMr").value = "";
+  })
+  .catch(function(err) {
+    btn.disabled = false; btn.textContent = "💾 Save Unpaid Stock In";
+    document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
+  });
+}
+
+function searchBill(billNoArg) {
+  var bNo = billNoArg || document.getElementById("srchBillNo").value.trim();
+  if (!bNo) { alert("Please enter a bill number!"); return; }
+  document.getElementById("srchBillNo").value = bNo;
+  document.getElementById("updCard").style.display = "none";
+  document.getElementById("stInMsg").innerHTML = "⏳ Searching bill...";
+
+  callApi("findStockInBill", bNo)
+    .then(function(res) {
+      if (!res || !res.found) {
+        document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>❌ Bill number not found!</span>";
+        return;
+      }
+      document.getElementById("stInMsg").innerHTML = "";
+      document.getElementById("updRowNumber").value = res.rowNumber;
+      document.getElementById("updHead").textContent = "📄 Bill " + res.billNo + " | 💊 " + res.medName + " (Qty: " + res.qty + ")";
+      document.getElementById("updSub").textContent = "🏢 " + res.mrCompany + " | 💵 ₹" + res.amount;
+      document.getElementById("updBillStatus").value = res.billStatus || "Unpaid";
+      document.getElementById("updStockStatus").value = res.stockStatus || "In Stock";
+      document.getElementById("updPayDate").value = res.payDate || "";
+      document.getElementById("updTxnNo").value = res.txnNo || "";
+      document.getElementById("updCard").style.display = "block";
+    })
+    .catch(function(err) {
+      document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
+    });
+}
+
+function doUpdateBill() {
+  var rowNo = document.getElementById("updRowNumber").value;
+  if (!rowNo) { alert("No bill selected!"); return; }
+  var btn = document.getElementById("bUpdateBill");
+  btn.disabled = true; btn.textContent = "⏳ Updating...";
+
+  callApi("updateStockInBill", {
+    rowNumber: rowNo,
+    billStatus: document.getElementById("updBillStatus").value,
+    stockStatus: document.getElementById("updStockStatus").value,
+    payDate: document.getElementById("updPayDate").value.trim(),
+    txnNo: document.getElementById("updTxnNo").value.trim()
+  })
+  .then(function(msg) {
+    btn.disabled = false; btn.textContent = "💾 Update Bill";
+    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + msg + "</span>";
+    document.getElementById("updCard").style.display = "none";
+    document.getElementById("srchBillNo").value = "";
+  })
+  .catch(function(err) {
+    btn.disabled = false; btn.textContent = "💾 Update Bill";
+    document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
+  });
+}
+
+function loadUnpaidDues() {
+  var area = document.getElementById("duesListArea");
+  if (!area) return;
+  area.innerHTML = "<p style='text-align:center;color:#64748b;'>⏳ Loading live unpaid dues...</p>";
+
+  callApi("fetchUnpaidBills", null)
+    .then(function(list) {
+      if (!list || !list.length) {
+        area.innerHTML = "<p style='text-align:center;color:#16a34a;font-weight:bold;'>🎉 All supplier bills are paid!</p>";
+        return;
+      }
+      var h = "<div style='font-size:12px;margin-bottom:6px;font-weight:bold;color:#475569;'>Total Unpaid Bills: " + list.length + "</div>";
+      for (var i = 0; i < list.length; i++) {
+        var item = list[i];
+        var daysColor = item.daysUnpaid > 30 ? "#dc2626" : (item.daysUnpaid > 15 ? "#d97706" : "#2563eb");
+        h += "<div style='background:#fff;border:1px solid #cbd5e1;border-left:5px solid " + daysColor + ";border-radius:10px;padding:8px 10px;margin-bottom:6px;'>";
+        h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
+        h += "<span>📄 " + item.billNo + " - " + item.medName + "</span>";
+        h += "<span style='color:#dc2626;'>₹" + item.amount.toFixed(2) + "</span></div>";
+        h += "<div style='font-size:11px;color:#64748b;margin-top:2px;'>🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
+        h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:4px;'>";
+        h += "<span style='font-size:10px;font-weight:bold;padding:2px 6px;border-radius:4px;background:#fef2f2;color:" + daysColor + ";'>⏳ " + item.daysUnpaid + " Days Overdue</span>";
+        h += "<button type='button' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")' style='font-size:10px;padding:3px 8px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;'>⚙️ Update</button>";
+        h += "</div></div>";
+      }
+      area.innerHTML = h;
+    })
+    .catch(function(err) {
+      area.innerHTML = "<p style='color:red;text-align:center;'>Error: " + err.message + "</p>";
+    });
+}
+
+function doSearchBillsByMed() {
+  var q = document.getElementById("srchMedBillQuery").value.trim();
+  if (!q) { alert("Please enter medicine name!"); return; }
+  var area = document.getElementById("medBillResults");
+  area.innerHTML = "<p style='text-align:center;color:#64748b;'>Searching...</p>";
+
+  callApi("searchBillsByMedicine", q)
+    .then(function(res) {
+      if (!res || !res.length) {
+        area.innerHTML = "<p style='text-align:center;color:#dc2626;font-weight:bold;'>No invoice records found!</p>";
+        return;
+      }
+      var h = "<p style='font-size:11px;font-weight:bold;color:#475569;'>Matching Invoices: " + res.length + "</p>";
+      for (var i = 0; i < res.length; i++) {
+        var item = res[i];
+        var isPaid = (item.billStatus.toLowerCase() === 'paid');
+        h += "<div style='background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:6px;'>";
+        h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
+        h += "<a href='javascript:void(0)' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")' style='color:#2563eb;text-decoration:underline;'>📄 " + item.billNo + "</a>";
+        h += "<span style='color:" + (isPaid ? "#16a34a" : "#dc2626") + "'>" + item.billStatus + " (₹" + item.amount + ")</span></div>";
+        h += "<div style='font-size:11px;color:#64748b;margin-top:2px;'>💊 " + item.medName + " | 🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
+        h += "</div>";
+      }
+      area.innerHTML = h;
+    })
+    .catch(function(err) {
+      area.innerHTML = "<p style='color:red;text-align:center;'>Error: " + err.message + "</p>";
+    });
+}
+
