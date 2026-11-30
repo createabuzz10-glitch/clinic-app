@@ -50,6 +50,7 @@ window.onload = function() {
     aRow();
   } catch (e) {}
   loadStock();
+    renderRecentBills();
 };
 
 function swTab(t) {
@@ -384,6 +385,8 @@ function confirmBillSubmit() {
       btn.disabled = false;
       btn.textContent = "📄 Preview Bill";
       lastGeneratedReceipt = res;
+            saveRecentBill(res);
+      
 
       var areaHtml = "<p style='color:#15803d;font-weight:bold;margin-bottom:8px;'>" + res.msg + "</p>" +
         "<div style='display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px;flex-wrap:wrap;'>" +
@@ -587,5 +590,53 @@ function doSearchBillsByMed() {
     .catch(function(err) {
       area.innerHTML = "<p style='color:red;text-align:center;'>Error: " + err.message + "</p>";
     });
+}
+function saveRecentBill(res) {
+  try {
+    var list = JSON.parse(localStorage.getItem("mahajan_recent_bills") || "[]");
+    list.unshift({
+      recNo: res.recNo || "-",
+      patientName: res.patientName || "Patient",
+      mobile: res.mobile || "",
+      grandTotal: res.grandTotal || 0,
+      pdfUrl: res.pdfUrl || "",
+      fileId: res.fileId || "",
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    });
+    if (list.length > 15) list = list.slice(0, 15);
+    localStorage.setItem("mahajan_recent_bills", JSON.stringify(list));
+    renderRecentBills();
+  } catch (e) {}
+}
+
+function renderRecentBills() {
+  var stArea = document.getElementById("stArea");
+  if (!stArea) return;
+  var box = document.getElementById("recentBillsBox");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "recentBillsBox";
+    box.style.marginTop = "16px";
+    stArea.parentNode.insertBefore(box, stArea.nextSibling);
+  }
+  var list = JSON.parse(localStorage.getItem("mahajan_recent_bills") || "[]");
+  if (!list.length) {
+    box.innerHTML = "";
+    return;
+  }
+  var h = "<div style='font-weight:bold;font-size:13px;color:#334155;margin-bottom:6px;'>🕒 Recent Bills (Last " + list.length + ")</div>";
+  for (var i = 0; i < list.length; i++) {
+    var b = list[i];
+    var safeName = (b.patientName || "").replace(/'/g, "\\'");
+    h += "<div style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:6px;'>";
+    h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;color:#0f172a;'><span>" + b.patientName + " (" + b.recNo + ")</span><span style='color:#16a34a;'>₹" + parseFloat(b.grandTotal).toFixed(2) + "</span></div>";
+    h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:6px;'>";
+    h += "<span style='font-size:11px;color:#64748b;'>⏰ " + b.time + "</span>";
+    h += "<div style='display:flex;gap:6px;'>";
+    h += "<a href='" + b.pdfUrl + "' target='_blank' style='padding:4px 8px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:11px;font-weight:bold;'>📥 PDF</a>";
+    h += "<button type='button' onclick='sendWhatsAppNow(\"" + b.mobile + "\", \"" + b.pdfUrl + "\", \"" + b.fileId + "\", \"" + b.recNo + "\", \"" + safeName + "\", " + b.grandTotal + ")' style='padding:4px 8px;background:#16a34a;color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:bold;'>📱 WA</button>";
+    h += "</div></div></div>";
+  }
+  box.innerHTML = h;
 }
 
