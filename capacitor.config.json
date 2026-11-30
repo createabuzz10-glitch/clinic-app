@@ -3,6 +3,7 @@
   "appName": "Mahajan ENT Clinic",
   "webDir": "www",
   "server": {
+    "url": "https://createabuzz10-glitch.github.io/clinic-app/www/",
     "androidScheme": "https"
   },
   "plugins": {
