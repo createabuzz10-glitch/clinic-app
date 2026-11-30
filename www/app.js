@@ -18,7 +18,46 @@ async function callApi(action, payload) {
   return json.data;
 }
 
-var mData = [], rCount = 0, currentBillPayload = null, lastGeneratedReceipt = null;
+var mData = [], rCount = 0, retCount = 0, stockInRowCount = 0;
+var currentBillPayload = null, lastGeneratedReceipt = null;
+var currentStockFilter = "all";
+var roundOffEnabled = false;
+var selectedMrItems = {};
+var unpaidBillsCache = [];
+
+// ==========================================
+// 1. 20 THEMES + OFFLINE + DRAFT + COUNTERS
+// ==========================================
+function applyTheme(themeName) {
+  var name = themeName || "default-light";
+  if (name === "default-light") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", name);
+  }
+  var sel = document.getElementById("themeSel");
+  if (sel && sel.value !== name) sel.value = name;
+  try { localStorage.setItem("mahajan_theme", name); } catch (e) {}
+}
+
+function updateOnlineStatus() {
+  var banner = document.getElementById("offlineBanner");
+  if (!banner) return;
+  banner.style.display = navigator.onLine ? "none" : "block";
+}
+
+function pullRefreshCurrentTab() {
+  if (document.getElementById("vS").style.display !== "none") {
+    loadStock();
+  } else if (document.getElementById("vI").style.display !== "none") {
+    if (document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
+    else loadStock();
+  } else {
+    loadStock();
+    renderBillsLog();
+    renderTodayCounters();
+  }
+}
 
 function getLocalTodayString() {
   var now = new Date();
@@ -28,60 +67,238 @@ function getLocalTodayString() {
   return year + '-' + month + '-' + day;
 }
 
+function renderTodayCounters() {
+  var today = getLocalTodayString();
+  var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var count = 0, cashSum = 0, onlineSum = 0;
+  for (var i = 0; i < list.length; i++) {
+    var b = list[i];
+    if (b.cancelled) continue;
+    var bDate = (b.date || today).slice(0, 10);
+    if (bDate === today) {
+      count++;
+      var gt = parseFloat(b.grandTotal || 0) || 0;
+      if (b.splitDetail) {
+        cashSum += parseFloat(b.splitDetail.cash || 0) || 0;
+        onlineSum += parseFloat(b.splitDetail.online || 0) || 0;
+      } else if ((b.payMode || "").toLowerCase() === "online") {
+        onlineSum += gt;
+      } else {
+        cashSum += gt;
+      }
+    }
+  }
+  if (document.getElementById("cntTodayBills")) document.getElementById("cntTodayBills").textContent = String(count);
+  if (document.getElementById("cntTodayCash")) document.getElementById("cntTodayCash").textContent = "₹" + Math.round(cashSum);
+  if (document.getElementById("cntTodayOnline")) document.getElementById("cntTodayOnline").textContent = "₹" + Math.round(onlineSum);
+}
+
+function saveDraftBill() {
+  try {
+    var items = [];
+    document.querySelectorAll("#mList .ibox").forEach(function(r) {
+      items.push({
+        name: r.querySelector(".sm-input") ? r.querySelector(".sm-input").value : "",
+        batch: r.querySelector(".sbatch") ? r.querySelector(".sbatch").value : "",
+        strips: r.querySelector(".sstrip") ? r.querySelector(".sstrip").value : "0",
+        tabs: r.querySelector(".stab") ? r.querySelector(".stab").value : "0"
+      });
+    });
+    var draft = {
+      date: document.getElementById("pD").value,
+      mobile: document.getElementById("pMb").value,
+      patientName: document.getElementById("pNm").value,
+      payMode: document.getElementById("payModeSel").value,
+      paidTo: document.getElementById("paidToSel").value,
+      splitCash: document.getElementById("splitCashAmt") ? document.getElementById("splitCashAmt").value : "",
+      splitOnline: document.getElementById("splitOnlineAmt") ? document.getElementById("splitOnlineAmt").value : "",
+      doctor: document.getElementById("docSel").value,
+      discPreset: document.getElementById("discountPresetSel").value,
+      customDisc: document.getElementById("customDiscountPct").value,
+      consultSel: document.getElementById("consultSel").value,
+      consultCustom: document.getElementById("consultCustomAmt").value,
+      extraType: document.getElementById("extraType").value,
+      extraName: document.getElementById("extraCustomName").value,
+      extraAmt: document.getElementById("extraCustomAmt").value,
+      roundOff: roundOffEnabled,
+      items: items
+    };
+    localStorage.setItem("mahajan_bill_draft", JSON.stringify(draft));
+  } catch (e) {}
+}
+
+function checkDraftBanner() {
+  try {
+    var raw = localStorage.getItem("mahajan_bill_draft");
+    var banner = document.getElementById("draftBanner");
+    if (!raw || !banner) return;
+    var d = JSON.parse(raw);
+    var hasContent = (d.patientName && d.patientName.trim()) || (d.mobile && d.mobile.trim()) ||
+      (d.items && d.items.some(function(it) { return it.name && it.name.trim(); }));
+    banner.style.display = hasContent ? "flex" : "none";
+  } catch (e) {}
+}
+
+function restoreDraftBill() {
+  try {
+    var raw = localStorage.getItem("mahajan_bill_draft");
+    if (!raw) return;
+    var d = JSON.parse(raw);
+    if (d.date) document.getElementById("pD").value = d.date;
+    document.getElementById("pMb").value = d.mobile || "";
+    document.getElementById("pNm").value = d.patientName || "";
+    document.getElementById("payModeSel").value = d.payMode || "Cash";
+    onPaymentModeChange();
+    document.getElementById("paidToSel").value = d.paidTo || "";
+    if (document.getElementById("splitCashAmt")) document.getElementById("splitCashAmt").value = d.splitCash || "";
+    if (document.getElementById("splitOnlineAmt")) document.getElementById("splitOnlineAmt").value = d.splitOnline || "";
+    if (d.doctor) document.getElementById("docSel").value = d.doctor;
+    document.getElementById("discountPresetSel").value = d.discPreset || "10";
+    onDiscountPresetChange();
+    document.getElementById("customDiscountPct").value = d.customDisc || "";
+    document.getElementById("consultSel").value = d.consultSel || "0";
+    document.getElementById("consultCustomAmt").value = d.consultCustom || "";
+    document.getElementById("extraType").value = d.extraType || "none";
+    document.getElementById("extraCustomName").value = d.extraName || "";
+    document.getElementById("extraCustomAmt").value = d.extraAmt || "";
+    roundOffEnabled = !!d.roundOff;
+
+    document.getElementById("mList").innerHTML = "";
+    rCount = 0;
+    if (d.items && d.items.length) {
+      d.items.forEach(function(it) {
+        aRow();
+        var row = document.getElementById("r_" + rCount);
+        if (row) {
+          row.querySelector(".sm-input").value = it.name || "";
+          onM(rCount, it.batch || "");
+          row.querySelector(".sstrip").value = it.strips || "0";
+          row.querySelector(".stab").value = it.tabs || "0";
+          cRow(rCount);
+        }
+      });
+    } else {
+      aRow();
+    }
+    cTot();
+    document.getElementById("draftBanner").style.display = "none";
+  } catch (e) {}
+}
+
+function clearDraftBill() {
+  try { localStorage.removeItem("mahajan_bill_draft"); } catch (e) {}
+  var b = document.getElementById("draftBanner");
+  if (b) b.style.display = "none";
+}
+
+// ==========================================
+// 2. STOCK LOADING, FILTER CHIPS, EXPIRY & MR ORDER
+// ==========================================
 function loadStock() {
-  document.getElementById("cStock").innerHTML = "<p style='text-align:center;color:#64748b;font-weight:600;'>Loading stock data...</p>";
+  document.getElementById("cStock").innerHTML = "<p style='text-align:center;color:var(--text-muted);font-weight:600;'>Loading stock data...</p>";
   callApi("fetchMasterStock", null)
     .then(function(r) {
       mData = r || [];
+      try { localStorage.setItem("mahajan_cached_stock", JSON.stringify(mData)); } catch (e) {}
       pDrop(mData);
-      rCards(mData);
+      renderFilteredStock();
     })
     .catch(function(err) {
-      document.getElementById("cStock").innerHTML = "<p style='color:red;text-align:center;font-weight:bold;'>Error: " + err.message + "</p>";
+      var cached = [];
+      try { cached = JSON.parse(localStorage.getItem("mahajan_cached_stock") || "[]"); } catch (e) {}
+      if (cached && cached.length) {
+        mData = cached;
+        pDrop(mData);
+        renderFilteredStock();
+        document.getElementById("cStock").insertAdjacentHTML("afterbegin", "<div class='alert-box alert-warn'>⚠️ Showing offline cached stock (" + err.message + ")</div>");
+      } else {
+        document.getElementById("cStock").innerHTML = "<p style='color:red;text-align:center;font-weight:bold;'>Error: " + err.message + "</p>";
+      }
     });
 }
 
-window.onload = function() {
-  try {
-    var t = getLocalTodayString();
-    document.getElementById("pD").value = t;
-    document.getElementById("inDate").value = t;
-    document.getElementById("rNo").value = "INV-" + Math.floor(1000 + Math.random() * 9000);
-    aRow();
-  } catch (e) {}
-  loadStock();
-    renderRecentBills();
-};
-
-function swTab(t) {
-  document.getElementById("vS").style.display = (t === "s" ? "block" : "none");
-  document.getElementById("vB").style.display = (t === "b" ? "block" : "none");
-  document.getElementById("vI").style.display = (t === "i" ? "block" : "none");
-  document.getElementById("bS").className = "tab " + (t === "s" ? "active" : "");
-  document.getElementById("bB").className = "tab " + (t === "b" ? "active" : "");
-  document.getElementById("bI").className = "tab " + (t === "i" ? "active" : "");
-  if (t === "i") loadUnpaidDues();
+function parseExpiryDate(expStr) {
+  if (!expStr) return null;
+  var s = String(expStr).trim();
+  if (!s || s === "-") return null;
+  var d = new Date(s);
+  if (!isNaN(d.getTime())) return d;
+  // Handle MM/YY or MM/YYYY or Mon-YY
+  var mmyy = s.match(/^(\d{1,2})[\/\-](\d{2,4})$/);
+  if (mmyy) {
+    var mo = parseInt(mmyy[1], 10);
+    var yr = parseInt(mmyy[2], 10);
+    if (yr < 100) yr += 2000;
+    return new Date(yr, mo, 0);
+  }
+  return null;
 }
 
-function swSub(m) {
-  document.getElementById("panelNew").style.display = (m === "new" ? "block" : "none");
-  document.getElementById("panelUpd").style.display = (m === "upd" ? "block" : "none");
-  document.getElementById("panelDues").style.display = (m === "dues" ? "block" : "none");
-  document.getElementById("panelMedSrch").style.display = (m === "medSrch" ? "block" : "none");
-  document.getElementById("subNew").className = "sbtn " + (m === "new" ? "active" : "");
-  document.getElementById("subUpd").className = "sbtn " + (m === "upd" ? "active" : "");
-  document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
-  document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
-  document.getElementById("stInMsg").innerHTML = "";
-  if (m === "dues") loadUnpaidDues();
+function getExpiryBadgeHtml(expiryStr) {
+  var dt = parseExpiryDate(expiryStr);
+  if (!dt) return "";
+  var now = new Date();
+  var diffDays = Math.ceil((dt - now) / (1000 * 60 * 60 * 24));
+  if (diffDays <= 0) {
+    return "<span class='badge' style='background:#fee2e2;color:#b91c1c;'>⛔ Expired (" + expiryStr + ")</span>";
+  }
+  if (diffDays <= 60) {
+    return "<span class='badge' style='background:#ffedd5;color:#c2410c;'>⚠️ Expiring Soon (" + diffDays + "d | " + expiryStr + ")</span>";
+  }
+  return "";
+}
+
+function isExpiringSoonOrExpired(m) {
+  var dt = parseExpiryDate(m.expiry);
+  if (!dt) return false;
+  var diffDays = Math.ceil((dt - new Date()) / (1000 * 60 * 60 * 24));
+  return diffDays <= 60;
+}
+
+function setStockFilter(filterKey) {
+  currentStockFilter = filterKey;
+  document.querySelectorAll("#stockFilterChips .chip").forEach(function(ch) {
+    ch.className = "chip" + (ch.getAttribute("data-filter") === filterKey ? " active" : "");
+  });
+  renderFilteredStock();
+}
+
+function renderFilteredStock() {
+  var q = (document.getElementById("tSrch").value || "").toLowerCase().trim();
+  var dVal = document.getElementById("dMed").value || "";
+  var list = [];
+
+  for (var i = 0; i < mData.length; i++) {
+    var m = mData[i];
+    if (dVal && m.name !== dVal) continue;
+    if (q && (m.name || "").toLowerCase().indexOf(q) === -1 && (m.rack || m.shelf || "").toLowerCase().indexOf(q) === -1) continue;
+
+    var isDisc = (m.discontinue && m.discontinue.toString().toLowerCase() === 'yes');
+    var numStk = (m.numStock !== undefined) ? parseFloat(m.stock || m.numStock || 0) : parseFloat(m.stock || 0);
+    var stockDisp = m.stockStr || m.stock || "0";
+    var isSoldOut = (stockDisp === "0" || stockDisp === "" || stockDisp.toLowerCase().indexOf("sold out") > -1 || numStk <= 0);
+    var isLow = (m.status && m.status.toUpperCase().indexOf("LOW") > -1) || (!isSoldOut && numStk > 0 && numStk <= 5);
+    var isExp = isExpiringSoonOrExpired(m);
+
+    if (currentStockFilter === "low") {
+      if (!isLow) continue;
+    } else if (currentStockFilter === "expiring") {
+      if (!isExp) continue;
+    } else if (currentStockFilter === "out") {
+      if (!isSoldOut) continue;
+    } else {
+      // "all": hide out-of-stock discontinued medicines; show discontinued with stock until depleted
+      if (isDisc && isSoldOut) continue;
+    }
+    list.push(m);
+  }
+  rCards(list);
 }
 
 function pDrop(l) {
   var d = document.getElementById("dMed");
-  var inM = document.getElementById("inMedName");
   var datalist = document.getElementById("medDatalist");
   d.innerHTML = "<option value=''>-- Select medicine from list --</option>";
-  if (inM) inM.innerHTML = "<option value=''>-- Select medicine --</option>";
   if (datalist) datalist.innerHTML = "";
 
   for (var i = 0; i < l.length; i++) {
@@ -99,13 +316,6 @@ function pDrop(l) {
       o.textContent = label;
       d.appendChild(o);
 
-      if (inM) {
-        var o2 = document.createElement("option");
-        o2.value = item.name;
-        o2.textContent = item.name;
-        inM.appendChild(o2);
-      }
-
       if (datalist && hasStock) {
         var o3 = document.createElement("option");
         o3.value = item.name;
@@ -114,61 +324,181 @@ function pDrop(l) {
       }
     }
   }
+  refreshStockInMedicineSelects();
 }
 
 function rCards(l) {
   var c = document.getElementById("cStock");
   if (!l || !l.length) {
-    c.innerHTML = "<p style='text-align:center;color:#888;font-weight:600;'>No medicines found</p>";
+    c.innerHTML = "<p style='text-align:center;color:var(--text-muted);font-weight:600;'>No medicines found for this filter</p>";
     return;
   }
   var h = "";
   for (var i = 0; i < l.length; i++) {
     var m = l[i];
     var isDisc = (m.discontinue && m.discontinue.toString().toLowerCase() === 'yes');
-    var numStk = (m.numStock !== undefined) ? m.numStock : parseFloat(m.stock || 0);
+    var numStk = (m.numStock !== undefined) ? parseFloat(m.numStock || m.stock || 0) : parseFloat(m.stock || 0);
     var stockDisp = m.stockStr || m.stock || "0";
-    var isSoldOut = (stockDisp === "0" || stockDisp === "" || stockDisp.toLowerCase().indexOf("sold out") > -1);
-    if (isSoldOut && numStk <= 0) continue;
+    var isSoldOut = (stockDisp === "0" || stockDisp === "" || stockDisp.toLowerCase().indexOf("sold out") > -1 || numStk <= 0);
+    var isLow = (m.status && m.status.toUpperCase().indexOf("LOW") > -1) || (!isSoldOut && numStk > 0 && numStk <= 5);
+    var isExp = isExpiringSoonOrExpired(m);
 
-    var isLow = (m.status && m.status.toUpperCase().indexOf("LOW") > -1);
+    if (currentStockFilter === "all" && isSoldOut && !isLow && !isExp) continue;
+
     var cardClass = "scard";
     if (isDisc) cardClass += " disc";
+    else if (isExp) cardClass += " exp";
     else if (isLow) cardClass += " low";
 
+    var rackTag = m.rack || m.shelf || m.location || "";
+    var safeMedName = (m.name || "").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+    var checkedAttr = selectedMrItems[m.name] ? "checked" : "";
+
     h += "<div class='" + cardClass + "'>";
-    h += "<div style='font-weight:bold;font-size:14px;color:#0f172a;'>" + (isDisc ? "⚠️ [Discontinued] " : "") + m.name + "</div>";
-    h += "<div style='font-size:12px;font-weight:bold;color:#1e40af;margin-top:2px;'>📦 Stock: " + stockDisp + "</div>";
-    h += "<div style='font-size:11px;color:#64748b;margin-top:2px;'>🏷️ Batch: " + m.batch + " | 📅 Exp: " + m.expiry + " | 💰 MRP: " + m.mrp + "</div>";
+    h += "<div style='display:flex;justify-content:space-between;align-items:flex-start;gap:6px;'>";
+    h += "<div style='font-weight:bold;font-size:14px;'>" + (isDisc ? "⚠️ [Discontinued] " : "") + m.name + "</div>";
+    h += "<label style='display:flex;align-items:center;gap:4px;margin:0;font-size:11px;cursor:pointer;white-space:nowrap;'><input type='checkbox' style='width:auto;margin:0;' " + checkedAttr + " onchange='toggleMrOrderItem(\"" + safeMedName + "\", this.checked)'> MR Order</label>";
+    h += "</div>";
+    h += "<div style='font-size:12px;font-weight:bold;color:var(--primary);margin-top:2px;'>📦 Stock: " + stockDisp + (rackTag ? " &nbsp;|&nbsp; 📍 Rack: " + rackTag : "") + "</div>";
+    h += "<div style='font-size:11px;color:var(--text-muted);margin-top:2px;'>🏷️ Batch: " + (m.batch || "-") + " | 📅 Exp: " + (m.expiry || "-") + " | 💰 MRP: " + (m.mrp || "-") + "</div>";
+
     if (isDisc) {
       h += "<span class='badge' style='background:#ffedd5;color:#c2410c;'>⚠️ Discontinued (Stock Remaining)</span>";
+    } else if (isSoldOut) {
+      h += "<span class='badge' style='background:#fee2e2;color:#b91c1c;'>Out of Stock</span>";
     } else {
-      h += "<span class='badge' style='background:" + (isLow ? "#fef3c7;color:#b45309" : "#dcfce7;color:#15803d") + "'>" + m.status + "</span>";
+      h += "<span class='badge' style='background:" + (isLow ? "#fef3c7;color:#b45309" : "#dcfce7;color:#15803d") + "'>" + (m.status || (isLow ? "LOW STOCK" : "IN STOCK")) + "</span>";
     }
+    h += getExpiryBadgeHtml(m.expiry);
+
+    h += "<div class='card-actions'>";
+    h += "<button type='button' class='mini-btn' style='background:#16a34a;' onclick='quickAddToBill(\"" + safeMedName + "\")'>➕ Bill Mein Jodein</button>";
+    h += "<button type='button' class='mini-btn' style='background:#2563eb;' onclick='quickRestockMed(\"" + safeMedName + "\")'>📥 Stock-In</button>";
+    h += "</div>";
     h += "</div>";
   }
-  c.innerHTML = (h === "") ? "<p style='text-align:center;color:#64748b;font-weight:600;'>No active stock available</p>" : h;
+  c.innerHTML = (h === "") ? "<p style='text-align:center;color:var(--text-muted);font-weight:600;'>No active stock available</p>" : h;
+  updateMrOrderBar();
+}
+
+function toggleMrOrderItem(medName, checked) {
+  if (checked) selectedMrItems[medName] = true;
+  else delete selectedMrItems[medName];
+  updateMrOrderBar();
+}
+
+function updateMrOrderBar() {
+  var keys = Object.keys(selectedMrItems);
+  var bar = document.getElementById("mrOrderBar");
+  var cnt = document.getElementById("mrSelectedCount");
+  if (!bar || !cnt) return;
+  cnt.textContent = String(keys.length);
+  bar.style.display = keys.length > 0 ? "block" : "none";
+}
+
+function sendMrOrderWhatsApp() {
+  var keys = Object.keys(selectedMrItems);
+  if (!keys.length) { alert("Pehle kam se kam 1 medicine par MR Order tick karein!"); return; }
+  var lines = ["Hello MR, please share order/stock availability for Mahajan E.N.T. Clinic:", ""];
+  for (var i = 0; i < keys.length; i++) {
+    var med = mData.find(function(x) { return x.name === keys[i]; });
+    var stk = med ? (med.stockStr || med.stock || "") : "";
+    lines.push((i + 1) + ". " + keys[i] + (stk ? " (Current Stock: " + stk + ")" : ""));
+  }
+  var url = "https://wa.me/?text=" + encodeURIComponent(lines.join("\n"));
+  window.open(url, "_blank");
+}
+
+function quickAddToBill(medName) {
+  swTab("b");
+  var rows = document.querySelectorAll("#mList .ibox");
+  var targetRow = null;
+  for (var i = 0; i < rows.length; i++) {
+    var inp = rows[i].querySelector(".sm-input");
+    if (inp && !inp.value.trim()) { targetRow = rows[i]; break; }
+  }
+  if (!targetRow) {
+    aRow();
+    targetRow = document.getElementById("r_" + rCount);
+  }
+  if (targetRow) {
+    targetRow.querySelector(".sm-input").value = medName;
+    var idNum = parseInt(targetRow.id.replace("r_", ""), 10);
+    onM(idNum);
+    saveDraftBill();
+  }
+}
+
+function quickRestockMed(medName) {
+  swTab("i");
+  swSub("new");
+  var sel = document.querySelector("#multiStockRows .si-med");
+  if (sel) {
+    sel.value = medName;
+    checkPreviousRateAlert(medName);
+  }
 }
 
 function fStock() {
-  var q = document.getElementById("tSrch").value.toLowerCase().trim();
   document.getElementById("dMed").value = "";
-  var f = [];
-  for (var i = 0; i < mData.length; i++) {
-    if (mData[i].name.toLowerCase().indexOf(q) > -1) f.push(mData[i]);
-  }
-  rCards(f);
+  renderFilteredStock();
 }
 
 function pMed() {
-  var v = document.getElementById("dMed").value;
   document.getElementById("tSrch").value = "";
-  if (!v) { rCards(mData); return; }
-  var f = [];
-  for (var i = 0; i < mData.length; i++) {
-    if (mData[i].name === v) f.push(mData[i]);
+  renderFilteredStock();
+}
+
+// Voice Search
+function startVoiceSearch(inputId) {
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert("Is browser mein Voice Search support nahi hai. Chrome/Opera ka latest version use karein.");
+    return;
   }
-  rCards(f);
+  var rec = new SpeechRecognition();
+  rec.lang = "en-IN";
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  rec.onresult = function(event) {
+    var spoken = event.results[0][0].transcript || "";
+    var inp = document.getElementById(inputId);
+    if (inp) {
+      inp.value = spoken;
+      if (inputId === "tSrch") fStock();
+    }
+  };
+  rec.onerror = function(e) {
+    alert("Voice search error: " + (e.error || "try again"));
+  };
+  rec.start();
+}
+
+// ==========================================
+// 3. BILLING ROWS: FEFO BATCH + STRIP + EXTRA TABLETS + WARNINGS
+// ==========================================
+function findMatchingMedicines(name) {
+  var q = (name || "").toLowerCase().trim();
+  if (!q) return [];
+  return mData.filter(function(m) { return (m.name || "").toLowerCase() === q; });
+}
+
+function selectFefoBatch(matches, preferredBatch) {
+  if (!matches || !matches.length) return null;
+  if (preferredBatch) {
+    var exact = matches.find(function(x) { return String(x.batch || "") === String(preferredBatch); });
+    if (exact) return exact;
+  }
+  // FEFO: earliest expiry first
+  var sorted = matches.slice().sort(function(a, b) {
+    var da = parseExpiryDate(a.expiry);
+    var db = parseExpiryDate(b.expiry);
+    if (!da && !db) return 0;
+    if (!da) return 1;
+    if (!db) return -1;
+    return da - db;
+  });
+  return sorted[0];
 }
 
 function aRow() {
@@ -177,68 +507,282 @@ function aRow() {
   var d = document.createElement("div");
   d.className = "ibox";
   d.id = "r_" + rCount;
-  var q = "";
-  for (var j = 1; j <= 30; j++) q += "<option value='" + j + "'>" + j + "</option>";
-  d.innerHTML = (rCount > 1 ? "<button class='bdel' onclick='delR(" + rCount + ")'>×</button>" : "") +
+  var opts = "";
+  for (var j = 0; j <= 30; j++) opts += "<option value='" + j + "'>" + j + "</option>";
+
+  d.innerHTML = (rCount > 1 ? "<button class='bdel' onclick='delR(" + rCount + "); saveDraftBill();'>×</button>" : "") +
     "<label>Type or Select Medicine Name:</label>" +
-    "<input type='text' list='medDatalist' class='sm-input' placeholder='Type medicine name...' onchange='onM(" + rCount + ")' oninput='onM(" + rCount + ")'>" +
+    "<input type='text' list='medDatalist' class='sm-input' placeholder='Type medicine name...' onchange='onM(" + rCount + "); saveDraftBill();' oninput='onM(" + rCount + "); saveDraftBill();'>" +
+    "<label style='margin-top:6px;'>🏷️ Batch (FEFO Auto-Selected):</label>" +
+    "<select class='sbatch' onchange='onBatchChange(" + rCount + "); saveDraftBill();'><option value=''>-- Auto FEFO --</option></select>" +
     "<div class='g3'>" +
-      "<div><label>Qty:</label><select class='sq' onchange='cRow(" + rCount + ")'>" + q + "</select></div>" +
-      "<div><label>Unit:</label><select class='su' onchange='cRow(" + rCount + ")'><option value='Strip'>Strip</option><option value='Tablet'>Tablet</option><option value='Unit'>Unit</option></select></div>" +
-      "<div><label>Amount:</label><input type='text' class='ta' readonly style='background:#f1f5f9;font-weight:bold;'></div>" +
+      "<div><label>Strips:</label><select class='sstrip' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts.replace("<option value='0'>0</option>", "<option value='0'>0</option>") + "</select></div>" +
+      "<div><label>Extra Tabs:</label><select class='stab' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts + "</select></div>" +
+      "<div><label>Amount:</label><input type='text' class='ta' readonly style='background:var(--surface-soft);font-weight:bold;'></div>" +
     "</div>" +
-    "<div id='bt_" + rCount + "' style='font-size:11px;color:#2563eb;font-weight:bold;margin-top:4px;'></div>";
+    "<div id='bt_" + rCount + "' style='font-size:11px;color:var(--primary);font-weight:bold;margin-top:4px;'></div>" +
+    "<div id='rw_" + rCount + "' style='font-size:11px;font-weight:800;margin-top:3px;'></div>";
   c.appendChild(d);
+  // Default 1 strip on fresh row
+  d.querySelector(".sstrip").value = "1";
 }
 
 function delR(id) {
   var e = document.getElementById("r_" + id);
   if (e) e.remove();
+  checkDuplicateAndStockWarnings();
   cTot();
 }
 
-function onM(id) {
+function onM(id, preferredBatch) {
   var r = document.getElementById("r_" + id);
   if (!r) return;
   var s = r.querySelector(".sm-input").value.trim();
-  var m = null;
-  for (var i = 0; i < mData.length; i++) {
-    if (mData[i].name.toLowerCase() === s.toLowerCase()) { m = mData[i]; break; }
-  }
+  var matches = findMatchingMedicines(s);
+  var batchSel = r.querySelector(".sbatch");
   var infoDiv = document.getElementById("bt_" + id);
-  if (m) {
-    var isDisc = (m.discontinue && m.discontinue.toString().toLowerCase() === 'yes');
-    infoDiv.textContent = "🏷️ Batch: " + m.batch + " | 📅 Exp: " + m.expiry + (m.tabs > 1 ? " | " + m.tabs + " Tab/Strip" : "") + (isDisc ? " [Discontinued]" : "");
+
+  batchSel.innerHTML = "";
+  if (matches.length > 0) {
+    var fefo = selectFefoBatch(matches, preferredBatch);
+    matches.forEach(function(m) {
+      var opt = document.createElement("option");
+      opt.value = m.batch || "";
+      opt.textContent = (m.batch || "No Batch") + " | Exp: " + (m.expiry || "-") + " | MRP: " + (m.mrp || "-");
+      if (fefo && m === fefo) opt.selected = true;
+      batchSel.appendChild(opt);
+    });
+    var chosen = fefo || matches[0];
+    var isDisc = (chosen.discontinue && chosen.discontinue.toString().toLowerCase() === 'yes');
+    infoDiv.textContent = "🏷️ Batch: " + (chosen.batch || "-") + " | 📅 Exp: " + (chosen.expiry || "-") + " | 💰 MRP: " + (chosen.mrp || "-") + (chosen.tabs > 1 ? " | " + chosen.tabs + " Tab/Strip" : "") + (isDisc ? " [Discontinued]" : "");
   } else {
+    batchSel.innerHTML = "<option value=''>-- No batch --</option>";
     infoDiv.textContent = "";
   }
   cRow(id);
+  checkDuplicateAndStockWarnings();
+}
+
+function onBatchChange(id) {
+  var r = document.getElementById("r_" + id);
+  if (!r) return;
+  var s = r.querySelector(".sm-input").value.trim();
+  var bVal = r.querySelector(".sbatch").value;
+  var matches = findMatchingMedicines(s);
+  var m = matches.find(function(x) { return String(x.batch || "") === String(bVal); }) || matches[0];
+  var infoDiv = document.getElementById("bt_" + id);
+  if (m) {
+    var isDisc = (m.discontinue && m.discontinue.toString().toLowerCase() === 'yes');
+    infoDiv.textContent = "🏷️ Batch: " + (m.batch || "-") + " | 📅 Exp: " + (m.expiry || "-") + " | 💰 MRP: " + (m.mrp || "-") + (m.tabs > 1 ? " | " + m.tabs + " Tab/Strip" : "") + (isDisc ? " [Discontinued]" : "");
+  }
+  cRow(id);
+  checkDuplicateAndStockWarnings();
+}
+
+function getSelectedMedObject(row) {
+  var s = row.querySelector(".sm-input").value.trim();
+  var bVal = row.querySelector(".sbatch") ? row.querySelector(".sbatch").value : "";
+  var matches = findMatchingMedicines(s);
+  if (!matches.length) return null;
+  if (bVal) {
+    var ex = matches.find(function(x) { return String(x.batch || "") === String(bVal); });
+    if (ex) return ex;
+  }
+  return selectFefoBatch(matches);
 }
 
 function cRow(id) {
   var r = document.getElementById("r_" + id);
   if (!r) return;
-  var s = r.querySelector(".sm-input").value.trim();
-  var m = null;
-  for (var i = 0; i < mData.length; i++) {
-    if (mData[i].name.toLowerCase() === s.toLowerCase()) { m = mData[i]; break; }
-  }
-  var q = parseInt(r.querySelector(".sq").value || 1);
-  var u = r.querySelector(".su").value;
-  var rt = 0;
-  if (m) rt = (u === "Tablet" && m.tabs > 1) ? (m.price / m.tabs) : m.price;
-  r.querySelector(".ta").value = "₹" + (rt * q).toFixed(2);
+  var m = getSelectedMedObject(r);
+  var strips = parseInt(r.querySelector(".sstrip").value || 0, 10);
+  var extraTabs = parseInt(r.querySelector(".stab").value || 0, 10);
+
+  var stripRate = m ? (parseFloat(m.price || 0) || 0) : 0;
+  var tabsPerStrip = (m && parseFloat(m.tabs) > 1) ? parseFloat(m.tabs) : 1;
+  var tabRate = (m && tabsPerStrip > 1) ? (stripRate / tabsPerStrip) : stripRate;
+
+  var amt = (strips * stripRate) + (extraTabs * tabRate);
+  r.querySelector(".ta").value = "₹" + amt.toFixed(2);
   cTot();
+}
+
+function checkDuplicateAndStockWarnings() {
+  var rows = document.querySelectorAll("#mList .ibox");
+  var nameCountMap = {};
+  rows.forEach(function(r) {
+    var nm = (r.querySelector(".sm-input").value || "").trim().toLowerCase();
+    if (nm) nameCountMap[nm] = (nameCountMap[nm] || 0) + 1;
+  });
+
+  var warnings = [];
+  rows.forEach(function(r, idx) {
+    var rw = r.querySelector("[id^='rw_']");
+    if (rw) rw.innerHTML = "";
+    var nmRaw = r.querySelector(".sm-input").value.trim();
+    if (!nmRaw) return;
+    var nmLow = nmRaw.toLowerCase();
+    var m = getSelectedMedObject(r);
+    var strips = parseInt(r.querySelector(".sstrip").value || 0, 10);
+    var extraTabs = parseInt(r.querySelector(".stab").value || 0, 10);
+    var tabsPerStrip = (m && parseFloat(m.tabs) > 1) ? parseFloat(m.tabs) : 1;
+    var reqUnits = strips + (tabsPerStrip > 1 ? (extraTabs / tabsPerStrip) : extraTabs);
+
+    var rowNotes = [];
+    if (nameCountMap[nmLow] > 1) {
+      rowNotes.push("⚠️ Duplicate medicine in bill");
+    }
+    if (m) {
+      var avail = (m.numStock !== undefined) ? parseFloat(m.numStock) : parseFloat(m.stock || 0);
+      if (!isNaN(avail) && reqUnits > avail) {
+        rowNotes.push("⛔ Exceeds available stock (" + (m.stockStr || avail) + ")");
+      }
+    }
+    if (rowNotes.length) {
+      if (rw) rw.innerHTML = "<span style='color:#dc2626;'>" + rowNotes.join(" • ") + "</span>";
+      warnings.push("Row #" + (idx + 1) + " (" + nmRaw + "): " + rowNotes.join(", "));
+    }
+  });
+
+  var area = document.getElementById("billingAlertArea");
+  if (!area) return;
+  if (warnings.length) {
+    area.innerHTML = "<div class='alert-box alert-err'>" + warnings.join("<br>") + "</div>";
+  } else {
+    area.innerHTML = "";
+  }
+}
+
+// ==========================================
+// 4. QUICK KITS, MEDICINE RETURN, DISCOUNT, SPLIT PAY & ROUND-OFF
+// ==========================================
+function applyMedicineKit(kitType) {
+  var presets = {
+    ear: ["Ofloxacin", "Ciprofloxacin"],
+    throat: ["Azithromycin", "Paracetamol"],
+    sinus: ["Levocetirizine", "Montelukast"]
+  };
+  var wanted = presets[kitType] || [];
+  var added = 0;
+  wanted.forEach(function(kw) {
+    var found = mData.find(function(x) { return (x.name || "").toLowerCase().indexOf(kw.toLowerCase()) > -1; });
+    if (found) {
+      aRow();
+      var row = document.getElementById("r_" + rCount);
+      row.querySelector(".sm-input").value = found.name;
+      onM(rCount);
+      added++;
+    }
+  });
+  if (!added) {
+    alert("Master stock mein is kit ke naam se matching medicine nahi mili.");
+  }
+  cTot();
+  saveDraftBill();
+}
+
+function toggleReturnSection() {
+  var box = document.getElementById("returnSectionBox");
+  if (!box) return;
+  var show = (box.style.display === "none");
+  box.style.display = show ? "block" : "none";
+  if (show && document.querySelectorAll("#retList .ret-row").length === 0) {
+    addReturnRow();
+  }
+}
+
+function addReturnRow() {
+  retCount++;
+  var list = document.getElementById("retList");
+  var div = document.createElement("div");
+  div.className = "ret-row";
+  div.id = "ret_" + retCount;
+  div.style.cssText = "background:#ffffff;border:1px solid #fdba74;border-radius:8px;padding:8px;margin-top:6px;position:relative;";
+  div.innerHTML = "<button type='button' class='bdel' onclick='delReturnRow(" + retCount + ")'>×</button>" +
+    "<label style='color:#0f172a;margin-top:0;'>Returned Medicine:</label>" +
+    "<input type='text' list='medDatalist' class='ret-med' placeholder='Medicine name...' oninput='cTot(); saveDraftBill();' onchange='cTot(); saveDraftBill();'>" +
+    "<div class='g2' style='margin-top:4px;'>" +
+      "<div><label style='color:#0f172a;'>Return Qty:</label><input type='number' class='ret-qty' min='1' value='1' oninput='cTot(); saveDraftBill();'></div>" +
+      "<div><label style='color:#0f172a;'>Unit:</label><select class='ret-unit' onchange='cTot(); saveDraftBill();'><option value='Strip'>Strip</option><option value='Tablet'>Tablet</option></select></div>" +
+    "</div>";
+  list.appendChild(div);
+}
+
+function delReturnRow(id) {
+  var el = document.getElementById("ret_" + id);
+  if (el) el.remove();
+  cTot();
+  saveDraftBill();
+}
+
+function getReturnsTotal() {
+  var totalRet = 0;
+  var rows = document.querySelectorAll("#retList .ret-row");
+  rows.forEach(function(r) {
+    var nm = (r.querySelector(".ret-med").value || "").trim().toLowerCase();
+    var q = parseFloat(r.querySelector(".ret-qty").value || 0) || 0;
+    var u = r.querySelector(".ret-unit").value;
+    if (!nm || q <= 0) return;
+    var matches = findMatchingMedicines(nm);
+    var m = selectFefoBatch(matches);
+    if (m) {
+      var price = parseFloat(m.price || 0) || 0;
+      var tabs = parseFloat(m.tabs || 1) > 1 ? parseFloat(m.tabs) : 1;
+      var rate = (u === "Tablet" && tabs > 1) ? (price / tabs) : price;
+      totalRet += rate * q;
+    }
+  });
+  return totalRet;
+}
+
+function onDiscountPresetChange() {
+  var sel = document.getElementById("discountPresetSel");
+  var cust = document.getElementById("customDiscountPct");
+  if (!sel || !cust) return;
+  cust.style.display = (sel.value === "custom") ? "block" : "none";
+}
+
+function getActiveDiscountPct() {
+  var sel = document.getElementById("discountPresetSel");
+  if (!sel) return 10;
+  if (sel.value === "custom") {
+    var v = parseFloat(document.getElementById("customDiscountPct").value);
+    return isNaN(v) ? 0 : Math.max(0, Math.min(100, v));
+  }
+  return parseFloat(sel.value) || 0;
+}
+
+function onPaymentModeChange() {
+  var mode = document.getElementById("payModeSel").value;
+  var box = document.getElementById("splitPayBox");
+  if (box) box.style.display = (mode === "Split") ? "block" : "none";
+  cTot();
+}
+
+function toggleRoundOff() {
+  roundOffEnabled = !roundOffEnabled;
+  cTot();
+  saveDraftBill();
 }
 
 function cTot() {
   var g = 0;
-  var rows = document.querySelectorAll(".ibox");
+  var rows = document.querySelectorAll("#mList .ibox");
   for (var i = 0; i < rows.length; i++) {
-    g += parseFloat(rows[i].querySelector(".ta").value.replace("₹", "") || 0);
+    g += parseFloat((rows[i].querySelector(".ta").value || "0").replace("₹", "")) || 0;
   }
-  var d = g * 0.10;
-  var mdFinal = g - d;
+
+  var retAmt = getReturnsTotal();
+  var retLine = document.getElementById("returnLine");
+  if (retLine) {
+    retLine.style.display = retAmt > 0 ? "flex" : "none";
+    if (document.getElementById("lRet")) document.getElementById("lRet").textContent = "-₹" + retAmt.toFixed(2);
+  }
+
+  var baseMed = Math.max(0, g - retAmt);
+  var discPct = getActiveDiscountPct();
+  var d = baseMed * (discPct / 100);
+  var mdFinal = baseMed - d;
 
   var consultSelVal = document.getElementById("consultSel").value;
   var consultBox = document.getElementById("consultInputBox");
@@ -288,38 +832,147 @@ function cTot() {
     }
   }
 
-  var grand = mdFinal + consultVal + extraAmt;
+  var rawGrand = mdFinal + consultVal + extraAmt;
+  var roundedGrand = roundOffEnabled ? Math.round(rawGrand) : rawGrand;
+  var diffRound = roundedGrand - rawGrand;
+
+  var roundLine = document.getElementById("roundOffLine");
+  if (roundLine) {
+    roundLine.style.display = roundOffEnabled ? "flex" : "none";
+    if (document.getElementById("lRoundOff")) {
+      document.getElementById("lRoundOff").textContent = (diffRound >= 0 ? "+₹" : "-₹") + Math.abs(diffRound).toFixed(2);
+    }
+  }
+
+  if (document.getElementById("lDscLabel")) {
+    document.getElementById("lDscLabel").textContent = "Discount (" + discPct + "%):";
+  }
   document.getElementById("lTot").textContent = "₹" + g.toFixed(2);
   document.getElementById("lDsc").textContent = "-₹" + d.toFixed(2);
   if (document.getElementById("lNetMed")) document.getElementById("lNetMed").textContent = "₹" + mdFinal.toFixed(2);
-  document.getElementById("lGrd").textContent = "₹" + grand.toFixed(2);
+  document.getElementById("lGrd").textContent = "₹" + roundedGrand.toFixed(2);
+
+  // Split payment helper
+  if (document.getElementById("payModeSel").value === "Split") {
+    var cAmt = parseFloat(document.getElementById("splitCashAmt").value) || 0;
+    var oAmt = parseFloat(document.getElementById("splitOnlineAmt").value) || 0;
+    var rem = roundedGrand - (cAmt + oAmt);
+    var sh = document.getElementById("splitHint");
+    if (sh) {
+      sh.innerHTML = "Split Sum: ₹" + (cAmt + oAmt).toFixed(2) + " / Grand Total: ₹" + roundedGrand.toFixed(2) +
+        (Math.abs(rem) > 0.01 ? " <span style='color:#dc2626;'>(Diff: ₹" + rem.toFixed(2) + ")</span>" : " <span style='color:#16a34a;'>(Matched ✓)</span>");
+    }
+  }
 }
 
+// ==========================================
+// 5. REPEAT PATIENT AUTO-FILL, SHIFT DOCTOR & BILLS LOG
+// ==========================================
+function onPatientMobileInput() {
+  var rawPhone = (document.getElementById("pMb").value || "").replace(/[^0-9]/g, "");
+  var pastBox = document.getElementById("pastBillsBox");
+  if (rawPhone.length < 6) {
+    if (pastBox) pastBox.style.display = "none";
+    return;
+  }
+  var logs = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var matches = logs.filter(function(b) {
+    var pDigits = (b.mobile || "").replace(/[^0-9]/g, "");
+    return pDigits && (pDigits.indexOf(rawPhone) > -1 || rawPhone.indexOf(pDigits) > -1);
+  });
+
+  if (matches.length) {
+    var nmInp = document.getElementById("pNm");
+    if (nmInp && !nmInp.value.trim() && matches[0].patientName) {
+      nmInp.value = matches[0].patientName;
+    }
+    if (pastBox) {
+      var h = "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:7px;font-size:11px;'>";
+      h += "<b>📋 Past Bills (" + matches.length + "):</b> ";
+      matches.slice(0, 4).forEach(function(m) {
+        h += "<span style='display:inline-block;margin:2px 4px 2px 0;padding:2px 6px;background:var(--surface-soft);border-radius:5px;font-weight:700;'>" +
+          (m.recNo || "-") + " • ₹" + parseFloat(m.grandTotal || 0).toFixed(0) +
+          (m.pdfUrl ? " <a href='" + m.pdfUrl + "' target='_blank'>PDF</a>" : "") + "</span>";
+      });
+      h += "</div>";
+      pastBox.innerHTML = h;
+      pastBox.style.display = "block";
+    }
+  } else if (pastBox) {
+    pastBox.style.display = "none";
+  }
+}
+
+function autoSelectShiftDoctor() {
+  var sel = document.getElementById("docSel");
+  if (!sel) return;
+  var hr = new Date().getHours();
+  var target = (hr < 15) ? "jasjyot" : "gaurav";
+  for (var i = 0; i < sel.options.length; i++) {
+    var txt = (sel.options[i].value + " " + sel.options[i].text).toLowerCase();
+    if (txt.indexOf(target) > -1) {
+      sel.selectedIndex = i;
+      break;
+    }
+  }
+}
+
+// ==========================================
+// 6. BILL PREVIEW, SUBMIT & LOG (EDIT / CANCEL / RE-SEND)
+// ==========================================
 function openBillPreview() {
+  checkDuplicateAndStockWarnings();
   var p = document.getElementById("pNm").value.trim();
   if (!p) { alert("Please enter patient name!"); return; }
+
   var its = [];
-  var rows = document.querySelectorAll(".ibox");
+  var rows = document.querySelectorAll("#mList .ibox");
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
     var nm = r.querySelector(".sm-input").value.trim();
-    var q = r.querySelector(".sq").value;
-    var u = r.querySelector(".su").value;
-    var a = r.querySelector(".ta").value.replace("₹", "");
-    var m = null;
-    for (var j = 0; j < mData.length; j++) {
-      if (mData[j].name.toLowerCase() === nm.toLowerCase()) { m = mData[j]; break; }
-    }
-    if (nm && parseFloat(a) > 0) {
-      var rt = (u === "Tablet" && m && m.tabs > 1) ? (m.price / m.tabs) : (m ? m.price : 0);
+    var strips = parseInt(r.querySelector(".sstrip").value || 0, 10);
+    var extraTabs = parseInt(r.querySelector(".stab").value || 0, 10);
+    var a = parseFloat((r.querySelector(".ta").value || "0").replace("₹", "")) || 0;
+    var m = getSelectedMedObject(r);
+
+    if (nm && (strips > 0 || extraTabs > 0) && a > 0) {
+      var qtyParts = [];
+      if (strips > 0) qtyParts.push(strips + (strips === 1 ? " Strip" : " Strips"));
+      if (extraTabs > 0) qtyParts.push(extraTabs + (extraTabs === 1 ? " Tab" : " Tabs"));
+      var tabsPerStrip = (m && parseFloat(m.tabs) > 1) ? parseFloat(m.tabs) : 1;
+      var stripRate = m ? (parseFloat(m.price || 0) || 0) : 0;
+      var totalRawQty = strips + (tabsPerStrip > 1 ? (extraTabs / tabsPerStrip) : extraTabs);
+
       its.push({
-        name: nm, batch: m ? m.batch : "-", expiry: m ? m.expiry : "-",
-        qtyStr: q + " " + (u === "Tablet" ? "Tab" : (u === "Strip" ? "Strip" : "Unit")),
-        rawQty: parseInt(q), unit: u, rate: rt, amount: parseFloat(a)
+        name: nm,
+        batch: m ? (m.batch || "-") : "-",
+        expiry: m ? (m.expiry || "-") : "-",
+        qtyStr: qtyParts.join(" + "),
+        rawQty: totalRawQty,
+        strips: strips,
+        extraTabs: extraTabs,
+        unit: extraTabs > 0 && strips === 0 ? "Tablet" : "Strip",
+        rate: stripRate,
+        amount: a
       });
     }
   }
-  if (!its.length) { alert("Please select at least one medicine!"); return; }
+  if (!its.length) { alert("Please select at least one medicine with quantity!"); return; }
+
+  var payMode = document.getElementById("payModeSel").value;
+  var grandText = (document.getElementById("lGrd").textContent || "0").replace("₹", "");
+  var grandVal = parseFloat(grandText) || 0;
+  var splitDetail = null;
+
+  if (payMode === "Split") {
+    var cAmt = parseFloat(document.getElementById("splitCashAmt").value) || 0;
+    var oAmt = parseFloat(document.getElementById("splitOnlineAmt").value) || 0;
+    if (Math.abs((cAmt + oAmt) - grandVal) > 0.01) {
+      alert("Split payment (Cash + Online = ₹" + (cAmt + oAmt).toFixed(2) + ") Grand Total (₹" + grandVal.toFixed(2) + ") ke barabar hona chahiye!");
+      return;
+    }
+    splitDetail = { cash: cAmt, online: oAmt };
+  }
 
   var consultSelVal = document.getElementById("consultSel").value;
   var consultVal = (consultSelVal === "custom") ? (parseFloat(document.getElementById("consultCustomAmt").value) || 0) : (parseFloat(consultSelVal) || 0);
@@ -330,38 +983,54 @@ function openBillPreview() {
   else if (extraType === "laryngoscopy") { extraAmt = parseFloat(document.getElementById("extraCustomAmt").value) || 0; extraName = "Laryngoscopy Charges"; }
   else if (extraType === "custom") { extraAmt = parseFloat(document.getElementById("extraCustomAmt").value) || 0; extraName = document.getElementById("extraCustomName").value.trim() || "Additional Charges"; }
 
+  var retAmt = getReturnsTotal();
+  var discPct = getActiveDiscountPct();
+
   currentBillPayload = {
     recNo: document.getElementById("rNo").value,
     date: document.getElementById("pD").value,
     patientName: p,
     mobile: document.getElementById("pMb").value.trim(),
-    payMode: document.getElementById("payModeSel").value,
+    payMode: payMode,
+    splitDetail: splitDetail,
     paidTo: document.getElementById("paidToSel").value,
     doctor: document.getElementById("docSel").value,
-    consultAmount: consultVal, extraName: extraName, extraAmount: extraAmt, items: its
+    discountPct: discPct,
+    returnAmount: retAmt,
+    roundOff: roundOffEnabled,
+    consultAmount: consultVal,
+    extraName: extraName,
+    extraAmount: extraAmt,
+    items: its
   };
 
   var html = "<p><b>Receipt:</b> " + currentBillPayload.recNo + " | <b>Date:</b> " + currentBillPayload.date + "</p>";
   html += "<p><b>Patient:</b> " + currentBillPayload.patientName + " (" + (currentBillPayload.mobile || "No Mobile") + ")</p>";
-  html += "<p><b>Payment:</b> " + currentBillPayload.payMode + " | <b>Dr:</b> " + (currentBillPayload.doctor || "None") + "</p>";
+  html += "<p><b>Payment:</b> " + currentBillPayload.payMode +
+    (splitDetail ? " (Cash ₹" + splitDetail.cash.toFixed(2) + " + Online ₹" + splitDetail.online.toFixed(2) + ")" : "") +
+    " | <b>Dr:</b> " + (currentBillPayload.doctor || "None") + "</p>";
   html += "<table class='preview-table'><thead><tr><th>Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>";
   var medTotal = 0;
   for (var k = 0; k < its.length; k++) {
-    html += "<tr><td>" + its[k].name + "</td><td>" + its[k].qtyStr + "</td><td>₹" + its[k].amount.toFixed(2) + "</td></tr>";
+    html += "<tr><td>" + its[k].name + " <span style='font-size:10px;color:var(--text-muted);'>(" + its[k].batch + ")</span></td><td>" + its[k].qtyStr + "</td><td>₹" + its[k].amount.toFixed(2) + "</td></tr>";
     medTotal += its[k].amount;
   }
   html += "</tbody></table>";
 
-  var discount = medTotal * 0.10;
-  var netMedTotal = medTotal - discount;
-  var grand = netMedTotal + consultVal + extraAmt;
+  var baseMed = Math.max(0, medTotal - retAmt);
+  var discount = baseMed * (discPct / 100);
+  var netMedTotal = baseMed - discount;
+  var rawGrand = netMedTotal + consultVal + extraAmt;
+  var grand = roundOffEnabled ? Math.round(rawGrand) : rawGrand;
 
-  html += "<div style='margin-top:8px;background:#f8fafc;padding:8px;border-radius:8px;'>";
+  html += "<div style='margin-top:8px;background:var(--surface-box);padding:8px;border-radius:8px;'>";
   html += "<div>Medicine Subtotal: ₹" + medTotal.toFixed(2) + "</div>";
-  html += "<div style='color:#dc2626;'>Discount (10%): -₹" + discount.toFixed(2) + "</div>";
+  if (retAmt > 0) html += "<div style='color:#ea580c;'>Medicine Return: -₹" + retAmt.toFixed(2) + "</div>";
+  html += "<div style='color:#dc2626;'>Discount (" + discPct + "%): -₹" + discount.toFixed(2) + "</div>";
   html += "<div style='color:#16a34a;font-weight:bold;'>Net Medicine Total: ₹" + netMedTotal.toFixed(2) + "</div>";
   if (consultVal > 0) html += "<div style='color:#2563eb;'>Consultation: ₹" + consultVal.toFixed(2) + "</div>";
   if (extraAmt > 0 && extraName) html += "<div style='color:#d97706;'>" + extraName + ": ₹" + extraAmt.toFixed(2) + "</div>";
+  if (roundOffEnabled) html += "<div style='color:var(--text-muted);'>Round-Off Applied</div>";
   html += "<div style='font-size:14px;font-weight:bold;color:#16a34a;margin-top:4px;'>Grand Total: ₹" + grand.toFixed(2) + "</div></div>";
 
   document.getElementById("previewBody").innerHTML = html;
@@ -374,53 +1043,201 @@ function closeBillPreview() {
 
 function confirmBillSubmit() {
   if (!currentBillPayload) return;
+  var submittedPayload = JSON.parse(JSON.stringify(currentBillPayload));
   closeBillPreview();
   var btn = document.getElementById("bPreview");
   btn.disabled = true;
   btn.textContent = "⏳ Generating Bill & Updating Sales Sheet...";
   document.getElementById("stArea").innerHTML = "";
 
-  callApi("generatePatientReceiptPdf", currentBillPayload)
+  callApi("generatePatientReceiptPdf", submittedPayload)
     .then(function(res) {
       btn.disabled = false;
       btn.textContent = "📄 Preview Bill";
       lastGeneratedReceipt = res;
-            saveRecentBill(res);
-      
+      recordBillInLog(res, submittedPayload);
+      clearDraftBill();
 
-      var areaHtml = "<p style='color:#15803d;font-weight:bold;margin-bottom:8px;'>" + res.msg + "</p>" +
+      var gtFinal = res.grandTotal || submittedPayload.grandTotal || 0;
+      var areaHtml = "<p style='color:#15803d;font-weight:bold;margin-bottom:8px;'>" + (res.msg || "Bill Saved!") + "</p>" +
         "<div style='display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px;flex-wrap:wrap;'>" +
-        "<a href='" + res.pdfUrl + "' target='_blank' style='padding:10px 14px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:12px;display:inline-block;'>📥 View / Print PDF</a>" +
-        "<button type='button' class='bsub btn-wa' onclick='sendWhatsAppNow(\"" + (res.mobile || "") + "\", \"" + (res.pdfUrl || "") + "\", \"" + (res.fileId || "") + "\", \"" + (res.recNo || "") + "\", \"" + (res.patientName || "").replace(/'/g, "\\'") + "\", " + (res.grandTotal || 0) + ")' style='margin:0;width:auto;padding:10px 14px;font-size:12px;'>📱 Send on WhatsApp</button>" +
+        (res.pdfUrl ? "<a href='" + res.pdfUrl + "' target='_blank' style='padding:10px 14px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:12px;display:inline-block;'>📥 View / Print PDF</a>" : "") +
+        "<button type='button' class='bsub btn-wa' onclick='sendWhatsAppNow(\"" + (res.mobile || submittedPayload.mobile || "") + "\", \"" + (res.pdfUrl || "") + "\", \"" + (res.fileId || "") + "\", \"" + (res.recNo || submittedPayload.recNo || "") + "\", \"" + (res.patientName || submittedPayload.patientName || "").replace(/'/g, "\\'") + "\", " + gtFinal + ")' style='margin:0;width:auto;padding:10px 14px;font-size:12px;'>📱 Send on WhatsApp</button>" +
         "</div>";
 
       document.getElementById("stArea").innerHTML = areaHtml;
 
-      var t = getLocalTodayString();
-      document.getElementById("pD").value = t;
-      document.getElementById("inDate").value = t;
-      document.getElementById("rNo").value = "INV-" + Math.floor(1000 + Math.random() * 9000);
-      document.getElementById("pNm").value = "";
-      document.getElementById("pMb").value = "";
-      document.getElementById("docSel").value = "";
-      document.getElementById("consultSel").value = "0";
-      if (document.getElementById("consultInputBox")) document.getElementById("consultInputBox").style.display = "none";
-      if (document.getElementById("consultCustomAmt")) document.getElementById("consultCustomAmt").value = "";
-      document.getElementById("extraType").value = "none";
-      document.getElementById("extraInputBox").style.display = "none";
-      document.getElementById("extraCustomName").value = "";
-      document.getElementById("extraCustomName").style.display = "none";
-      document.getElementById("extraCustomAmt").value = "";
-      document.getElementById("mList").innerHTML = "";
-      rCount = 0;
-      aRow();
-      cTot();
+      resetBillForm();
+      loadStock();
     })
     .catch(function(err) {
       btn.disabled = false;
       btn.textContent = "📄 Preview Bill";
       document.getElementById("stArea").innerHTML = "<p style='color:red;'>Error: " + err.message + "</p>";
     });
+}
+
+function resetBillForm() {
+  var t = getLocalTodayString();
+  document.getElementById("pD").value = t;
+  document.getElementById("inDate").value = t;
+  document.getElementById("rNo").value = "INV-" + Math.floor(1000 + Math.random() * 9000);
+  document.getElementById("pNm").value = "";
+  document.getElementById("pMb").value = "";
+  if (document.getElementById("pastBillsBox")) document.getElementById("pastBillsBox").style.display = "none";
+  document.getElementById("payModeSel").value = "Cash";
+  onPaymentModeChange();
+  if (document.getElementById("splitCashAmt")) document.getElementById("splitCashAmt").value = "";
+  if (document.getElementById("splitOnlineAmt")) document.getElementById("splitOnlineAmt").value = "";
+  autoSelectShiftDoctor();
+  document.getElementById("discountPresetSel").value = "10";
+  onDiscountPresetChange();
+  document.getElementById("customDiscountPct").value = "";
+  document.getElementById("consultSel").value = "0";
+  if (document.getElementById("consultInputBox")) document.getElementById("consultInputBox").style.display = "none";
+  if (document.getElementById("consultCustomAmt")) document.getElementById("consultCustomAmt").value = "";
+  document.getElementById("extraType").value = "none";
+  document.getElementById("extraInputBox").style.display = "none";
+  document.getElementById("extraCustomName").value = "";
+  document.getElementById("extraCustomName").style.display = "none";
+  document.getElementById("extraCustomAmt").value = "";
+  document.getElementById("retList").innerHTML = "";
+  document.getElementById("returnSectionBox").style.display = "none";
+  roundOffEnabled = false;
+  document.getElementById("mList").innerHTML = "";
+  rCount = 0;
+  aRow();
+  cTot();
+}
+
+function recordBillInLog(res, payload) {
+  try {
+    var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+    var grandText = (document.getElementById("lGrd").textContent || "0").replace("₹", "");
+    var gt = res.grandTotal || parseFloat(grandText) || 0;
+    list.unshift({
+      recNo: res.recNo || (payload ? payload.recNo : "-"),
+      date: (payload && payload.date) || getLocalTodayString(),
+      patientName: res.patientName || (payload ? payload.patientName : "Patient"),
+      mobile: res.mobile || (payload ? payload.mobile : ""),
+      payMode: payload ? payload.payMode : "Cash",
+      splitDetail: payload ? payload.splitDetail : null,
+      grandTotal: gt,
+      pdfUrl: res.pdfUrl || "",
+      fileId: res.fileId || "",
+      cancelled: false,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      payload: payload || null
+    });
+    if (list.length > 50) list = list.slice(0, 50);
+    localStorage.setItem("mahajan_bills_log", JSON.stringify(list));
+    renderBillsLog();
+    renderTodayCounters();
+  } catch (e) {}
+}
+
+function renderBillsLog() {
+  var box = document.getElementById("billsLogBox");
+  if (!box) return;
+  var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  if (!list.length) {
+    box.innerHTML = "";
+    return;
+  }
+  var h = "<div style='font-weight:bold;font-size:13px;color:var(--text-main);margin-bottom:6px;'>🕒 Recent Bills & Log (" + Math.min(list.length, 15) + ")</div>";
+  var limit = Math.min(list.length, 15);
+  for (var i = 0; i < limit; i++) {
+    var b = list[i];
+    var safeName = (b.patientName || "").replace(/'/g, "\\'");
+    var isCanc = !!b.cancelled;
+    h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:8px;margin-bottom:6px;opacity:" + (isCanc ? "0.65" : "1") + ";'>";
+    h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
+    h += "<span>" + (isCanc ? "❌ [CANCELLED] " : "") + b.patientName + " (" + b.recNo + ")</span>";
+    h += "<span style='color:" + (isCanc ? "#dc2626" : "#16a34a") + ";'>₹" + parseFloat(b.grandTotal || 0).toFixed(2) + "</span></div>";
+    h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:6px;flex-wrap:wrap;gap:6px;'>";
+    h += "<span style='font-size:11px;color:var(--text-muted);'>⏰ " + (b.time || "") + " • " + (b.payMode || "Cash") + "</span>";
+    h += "<div style='display:flex;gap:5px;flex-wrap:wrap;'>";
+    if (b.payload) {
+      h += "<button type='button' class='mini-btn' style='background:#f59e0b;' onclick='loadBillFromLog(" + i + ")'>✏️ Edit</button>";
+    }
+    if (!isCanc) {
+      h += "<button type='button' class='mini-btn' style='background:#dc2626;' onclick='cancelBillFromLog(" + i + ")'>🚫 Cancel</button>";
+    }
+    if (b.pdfUrl) {
+      h += "<a href='" + b.pdfUrl + "' target='_blank' style='padding:4px 8px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:11px;font-weight:bold;'>📥 PDF</a>";
+    }
+    h += "<button type='button' class='mini-btn' style='background:#16a34a;' onclick='sendWhatsAppNow(\"" + (b.mobile || "") + "\", \"" + (b.pdfUrl || "") + "\", \"" + (b.fileId || "") + "\", \"" + (b.recNo || "") + "\", \"" + safeName + "\", " + (b.grandTotal || 0) + ")'>📱 WA</button>";
+    h += "</div></div></div>";
+  }
+  box.innerHTML = h;
+}
+
+function loadBillFromLog(index) {
+  var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var bill = list[index];
+  if (!bill || !bill.payload) { alert("Edit data available nahi hai."); return; }
+  var p = bill.payload;
+  document.getElementById("rNo").value = p.recNo || ("INV-" + Math.floor(1000 + Math.random() * 9000));
+  document.getElementById("pD").value = p.date || getLocalTodayString();
+  document.getElementById("pNm").value = p.patientName || "";
+  document.getElementById("pMb").value = p.mobile || "";
+  document.getElementById("payModeSel").value = p.payMode || "Cash";
+  onPaymentModeChange();
+  if (p.splitDetail) {
+    document.getElementById("splitCashAmt").value = p.splitDetail.cash || 0;
+    document.getElementById("splitOnlineAmt").value = p.splitDetail.online || 0;
+  }
+  if (p.paidTo) document.getElementById("paidToSel").value = p.paidTo;
+  if (p.doctor) document.getElementById("docSel").value = p.doctor;
+  roundOffEnabled = !!p.roundOff;
+
+  document.getElementById("mList").innerHTML = "";
+  rCount = 0;
+  (p.items || []).forEach(function(it) {
+    aRow();
+    var row = document.getElementById("r_" + rCount);
+    if (row) {
+      row.querySelector(".sm-input").value = it.name || "";
+      onM(rCount, it.batch || "");
+      row.querySelector(".sstrip").value = String(it.strips !== undefined ? it.strips : (it.unit === "Strip" ? (it.rawQty || 1) : 0));
+      row.querySelector(".stab").value = String(it.extraTabs !== undefined ? it.extraTabs : (it.unit === "Tablet" ? (it.rawQty || 1) : 0));
+      cRow(rCount);
+    }
+  });
+  cTot();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function cancelBillFromLog(index) {
+  var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var bill = list[index];
+  if (!bill) return;
+  if (!confirm("Kya aap receipt #" + bill.recNo + " cancel karna chahte hain? Stock auto-adjust kiya jayega.")) return;
+
+  list[index].cancelled = true;
+  localStorage.setItem("mahajan_bills_log", JSON.stringify(list));
+  renderBillsLog();
+  renderTodayCounters();
+
+  // Attempt stock restoration via backend or local adjustment
+  var restoreItems = (bill.payload && bill.payload.items) ? bill.payload.items.map(function(it) {
+    return { name: it.name, batch: it.batch, qty: it.rawQty || 1 };
+  }) : [];
+
+  if (restoreItems.length && navigator.onLine) {
+    callApi("saveStockInEntry", {
+      date: getLocalTodayString(),
+      medName: restoreItems[0].name,
+      qty: restoreItems[0].qty,
+      scheme: "Cancel-" + bill.recNo,
+      batch: restoreItems[0].batch || "-",
+      billNo: "CANCEL-" + bill.recNo,
+      amount: 0,
+      companyAndMr: "Bill Cancellation"
+    }).then(function() {
+      loadStock();
+    }).catch(function() {});
+  }
 }
 
 function sendWhatsAppNow(mobileNum, pdfUrl, fileId, recNo, patientName, grandTotal) {
@@ -434,47 +1251,204 @@ function sendWhatsAppNow(mobileNum, pdfUrl, fileId, recNo, patientName, grandTot
   var messageText = "Hello " + (patientName || "Patient") + ",\n\n" +
     "Here is your receipt #" + (recNo || '') + " from Mahajan E.N.T. Clinic." +
     (grandTotal ? "\nTotal Amount: ₹" + parseFloat(grandTotal).toFixed(2) : "") + "\n\n" +
-    "📥 Download PDF Receipt:\n" + pdfUrl + "\n\nThank you!";
+    (pdfUrl ? "📥 Download PDF Receipt:\n" + pdfUrl + "\n\n" : "") + "Thank you!";
 
   var waUrl = "https://wa.me/" + cleanPhone + "?text=" + encodeURIComponent(messageText);
   window.open(waUrl, '_blank');
 }
 
-function doStockIn() {
-  var med = document.getElementById("inMedName").value;
-  var qtyInput = document.getElementById("inQty").value.trim();
-  if (!qtyInput || parseFloat(qtyInput) % 1 !== 0) { alert("⚠️ Please enter a whole integer for quantity!"); return; }
-  var qty = parseInt(qtyInput);
-  var scheme = document.getElementById("inScheme").value.trim();
-  var batch = document.getElementById("inBatch").value.trim();
-  var billNo = document.getElementById("inBillNo").value.trim();
-  var amt = document.getElementById("inAmount").value.trim();
-  var comp = document.getElementById("inCompanyMr").value.trim();
-  var dVal = document.getElementById("inDate").value;
+// ==========================================
+// 7. STOCK-IN (EXPIRY, MRP, MULTI-ITEM, PREV RATE ALERT) & DUES
+// ==========================================
+function swTab(t) {
+  document.getElementById("vS").style.display = (t === "s" ? "block" : "none");
+  document.getElementById("vB").style.display = (t === "b" ? "block" : "none");
+  document.getElementById("vI").style.display = (t === "i" ? "block" : "none");
+  document.getElementById("bS").className = "tab " + (t === "s" ? "active" : "");
+  document.getElementById("bB").className = "tab " + (t === "b" ? "active" : "");
+  document.getElementById("bI").className = "tab " + (t === "i" ? "active" : "");
+  if (t === "i" && document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
+}
 
-  if (!med || !qty) { alert("Please select medicine name and enter quantity!"); return; }
+function swSub(m) {
+  document.getElementById("panelNew").style.display = (m === "new" ? "block" : "none");
+  document.getElementById("panelUpd").style.display = (m === "upd" ? "block" : "none");
+  document.getElementById("panelDues").style.display = (m === "dues" ? "block" : "none");
+  document.getElementById("panelMedSrch").style.display = (m === "medSrch" ? "block" : "none");
+  document.getElementById("subNew").className = "sbtn " + (m === "new" ? "active" : "");
+  document.getElementById("subUpd").className = "sbtn " + (m === "upd" ? "active" : "");
+  document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
+  document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
+  document.getElementById("stInMsg").innerHTML = "";
+  if (m === "dues") loadUnpaidDues();
+}
+
+function addMultiStockRow() {
+  stockInRowCount++;
+  var cont = document.getElementById("multiStockRows");
+  var div = document.createElement("div");
+  div.className = "ibox";
+  div.id = "siRow_" + stockInRowCount;
+  div.innerHTML = (stockInRowCount > 1 ? "<button type='button' class='bdel' onclick='delMultiStockRow(" + stockInRowCount + ")'>×</button>" : "") +
+    "<label style='margin-top:0;'>💊 Medicine Name:</label>" +
+    "<select class='si-med' onchange='onStockInMedSelected(this)'><option value=''>-- Select medicine --</option></select>" +
+    "<div class='g2' style='margin-top:4px;'>" +
+      "<div><label>📦 Qty (Integer):</label><input type='number' class='si-qty' placeholder='e.g. 10'></div>" +
+      "<div><label>🎁 Scheme:</label><input type='text' class='si-scheme' placeholder='e.g. 10+2'></div>" +
+    "</div>" +
+    "<div class='g2' style='margin-top:4px;'>" +
+      "<div><label>🏷️ Batch No:</label><input type='text' class='si-batch' placeholder='Batch no'></div>" +
+      "<div><label>📅 Expiry Date:</label><input type='text' class='si-expiry' placeholder='MM/YYYY or YYYY-MM-DD'></div>" +
+    "</div>" +
+    "<div class='g2' style='margin-top:4px;'>" +
+      "<div><label>🏷️ MRP (₹):</label><input type='number' step='0.01' class='si-mrp' placeholder='e.g. 180.00'></div>" +
+      "<div><label>💵 Bill Amount (₹):</label><input type='number' step='0.01' class='si-amt' placeholder='e.g. 2455.40' oninput='checkRowPrevRate(this)'></div>" +
+    "</div>" +
+    "<div class='si-rate-alert' style='font-size:11px;font-weight:800;margin-top:4px;'></div>";
+  cont.appendChild(div);
+  populateSingleStockInSelect(div.querySelector(".si-med"));
+}
+
+function delMultiStockRow(id) {
+  var el = document.getElementById("siRow_" + id);
+  if (el) el.remove();
+}
+
+function populateSingleStockInSelect(sel) {
+  if (!sel) return;
+  var cur = sel.value;
+  sel.innerHTML = "<option value=''>-- Select medicine --</option>";
+  for (var i = 0; i < mData.length; i++) {
+    var opt = document.createElement("option");
+    opt.value = mData[i].name;
+    opt.textContent = mData[i].name;
+    sel.appendChild(opt);
+  }
+  if (cur) sel.value = cur;
+}
+
+function refreshStockInMedicineSelects() {
+  document.querySelectorAll("#multiStockRows .si-med").forEach(function(sel) {
+    populateSingleStockInSelect(sel);
+  });
+}
+
+function onStockInMedSelected(sel) {
+  var row = sel.closest(".ibox");
+  var medObj = mData.find(function(x) { return x.name === sel.value; });
+  if (medObj && row) {
+    var mrpInp = row.querySelector(".si-mrp");
+    if (mrpInp && !mrpInp.value) {
+      var cleanMrp = String(medObj.mrp || medObj.price || "").replace(/[^0-9.]/g, "");
+      if (cleanMrp) mrpInp.value = cleanMrp;
+    }
+  }
+  checkPreviousRateAlert(sel.value);
+}
+
+function checkRowPrevRate(amtInp) {
+  var row = amtInp.closest(".ibox");
+  if (!row) return;
+  var medName = row.querySelector(".si-med").value;
+  var qty = parseFloat(row.querySelector(".si-qty").value || 0);
+  var amt = parseFloat(amtInp.value || 0);
+  var alertEl = row.querySelector(".si-rate-alert");
+  if (!alertEl) return;
+  alertEl.innerHTML = "";
+  if (!medName || qty <= 0 || amt <= 0) return;
+
+  var newUnitRate = amt / qty;
+  try {
+    var hist = JSON.parse(localStorage.getItem("mahajan_stock_rates") || "{}");
+    var prevRate = hist[medName];
+    if (prevRate && newUnitRate > prevRate * 1.01) {
+      alertEl.innerHTML = "<span style='color:#dc2626;'>🔴 Previous Purchase Rate Alert: Pichli baar ₹" + prevRate.toFixed(2) + "/unit tha, ab ₹" + newUnitRate.toFixed(2) + "/unit!</span>";
+    }
+  } catch (e) {}
+}
+
+function checkPreviousRateAlert(medName) {
+  var box = document.getElementById("prevRateAlertBox");
+  if (!box) return;
+  if (!medName) { box.innerHTML = ""; return; }
+  try {
+    var hist = JSON.parse(localStorage.getItem("mahajan_stock_rates") || "{}");
+    if (hist[medName]) {
+      box.innerHTML = "<div class='alert-box alert-info'>ℹ️ Last recorded purchase rate for <b>" + medName + "</b>: ₹" + parseFloat(hist[medName]).toFixed(2) + "/unit</div>";
+    } else {
+      box.innerHTML = "";
+    }
+  } catch (e) { box.innerHTML = ""; }
+}
+
+function doStockIn() {
+  var billNo = document.getElementById("inBillNo").value.trim() || "-";
+  var comp = document.getElementById("inCompanyMr").value.trim() || "-";
+  var dVal = document.getElementById("inDate").value;
+  var rows = document.querySelectorAll("#multiStockRows .ibox");
+  var entries = [];
+
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    var med = r.querySelector(".si-med").value;
+    var qtyInput = r.querySelector(".si-qty").value.trim();
+    if (!med || !qtyInput) continue;
+    if (parseFloat(qtyInput) % 1 !== 0 || parseInt(qtyInput, 10) <= 0) {
+      alert("⚠️ Please enter a valid positive whole integer for quantity!");
+      return;
+    }
+    var qty = parseInt(qtyInput, 10);
+    var scheme = r.querySelector(".si-scheme").value.trim();
+    var batch = r.querySelector(".si-batch").value.trim() || "No Batch";
+    var expiry = r.querySelector(".si-expiry").value.trim() || "-";
+    var mrp = r.querySelector(".si-mrp").value.trim() || "-";
+    var amt = parseFloat(r.querySelector(".si-amt").value || 0) || 0;
+
+    entries.push({
+      date: dVal,
+      medName: med,
+      qty: qty,
+      scheme: scheme,
+      batch: batch,
+      expiry: expiry,
+      mrp: mrp,
+      billNo: billNo,
+      amount: amt,
+      companyAndMr: comp
+    });
+  }
+
+  if (!entries.length) { alert("Please select at least one medicine and quantity!"); return; }
+
   var btn = document.getElementById("bSaveStock");
   btn.disabled = true; btn.textContent = "⏳ Saving...";
   document.getElementById("stInMsg").innerHTML = "";
 
-  callApi("saveStockInEntry", {
-    date: dVal, medName: med, qty: qty, scheme: scheme, batch: batch || "No Batch", billNo: billNo || "-", amount: amt || 0, companyAndMr: comp || "-"
-  })
-  .then(function(msg) {
-    btn.disabled = false; btn.textContent = "💾 Save Unpaid Stock In";
-    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + msg + "</span>";
-    document.getElementById("inMedName").value = "";
-    document.getElementById("inQty").value = "";
-    document.getElementById("inScheme").value = "";
-    document.getElementById("inBatch").value = "";
-    document.getElementById("inBillNo").value = "";
-    document.getElementById("inAmount").value = "";
-    document.getElementById("inCompanyMr").value = "";
-  })
-  .catch(function(err) {
-    btn.disabled = false; btn.textContent = "💾 Save Unpaid Stock In";
-    document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
-  });
+  // Save latest purchase unit rates locally for future high-rate alerts
+  try {
+    var hist = JSON.parse(localStorage.getItem("mahajan_stock_rates") || "{}");
+    entries.forEach(function(en) {
+      if (en.qty > 0 && en.amount > 0) hist[en.medName] = en.amount / en.qty;
+    });
+    localStorage.setItem("mahajan_stock_rates", JSON.stringify(hist));
+  } catch (e) {}
+
+  Promise.all(entries.map(function(payload) { return callApi("saveStockInEntry", payload); }))
+    .then(function(results) {
+      btn.disabled = false; btn.textContent = "💾 Save Stock In";
+      document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>✓ " + entries.length + " Stock-In item(s) saved!</span>";
+      document.getElementById("inBillNo").value = "";
+      document.getElementById("inCompanyMr").value = "";
+      document.getElementById("prevRateAlertBox").innerHTML = "";
+      document.getElementById("multiStockRows").innerHTML = "";
+      stockInRowCount = 0;
+      addMultiStockRow();
+      loadStock();
+    })
+    .catch(function(err) {
+      btn.disabled = false; btn.textContent = "💾 Save Stock In";
+      document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
+    });
 }
 
 function searchBill(billNoArg) {
@@ -523,6 +1497,7 @@ function doUpdateBill() {
     document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + msg + "</span>";
     document.getElementById("updCard").style.display = "none";
     document.getElementById("srchBillNo").value = "";
+    if (document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
   })
   .catch(function(err) {
     btn.disabled = false; btn.textContent = "💾 Update Bill";
@@ -532,28 +1507,50 @@ function doUpdateBill() {
 
 function loadUnpaidDues() {
   var area = document.getElementById("duesListArea");
+  var mrBox = document.getElementById("mrDueSummaryBox");
   if (!area) return;
-  area.innerHTML = "<p style='text-align:center;color:#64748b;'>⏳ Loading live unpaid dues...</p>";
+  area.innerHTML = "<p style='text-align:center;color:var(--text-muted);'>⏳ Loading live unpaid dues...</p>";
+  if (mrBox) mrBox.innerHTML = "";
 
   callApi("fetchUnpaidBills", null)
     .then(function(list) {
+      unpaidBillsCache = list || [];
       if (!list || !list.length) {
         area.innerHTML = "<p style='text-align:center;color:#16a34a;font-weight:bold;'>🎉 All supplier bills are paid!</p>";
         return;
       }
-      var h = "<div style='font-size:12px;margin-bottom:6px;font-weight:bold;color:#475569;'>Total Unpaid Bills: " + list.length + "</div>";
+
+      // MR-wise total due summary
+      var mrTotals = {};
+      list.forEach(function(item) {
+        var mr = item.mrCompany || "Unknown MR";
+        mrTotals[mr] = (mrTotals[mr] || 0) + (parseFloat(item.amount || 0) || 0);
+      });
+      if (mrBox) {
+        var mh = "<div style='background:var(--surface-box);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;font-size:11px;'>";
+        mh += "<div style='font-weight:800;margin-bottom:4px;color:var(--primary);'>🏢 MR-Wise Pending Summary</div>";
+        Object.keys(mrTotals).forEach(function(mrKey) {
+          mh += "<div style='display:flex;justify-content:space-between;padding:2px 0;font-weight:700;'><span>" + mrKey + "</span><span style='color:#dc2626;'>₹" + mrTotals[mrKey].toFixed(2) + "</span></div>";
+        });
+        mh += "</div>";
+        mrBox.innerHTML = mh;
+      }
+
+      var h = "<div style='font-size:12px;margin-bottom:6px;font-weight:bold;color:var(--text-muted);'>Total Unpaid Bills: " + list.length + "</div>";
       for (var i = 0; i < list.length; i++) {
         var item = list[i];
         var daysColor = item.daysUnpaid > 30 ? "#dc2626" : (item.daysUnpaid > 15 ? "#d97706" : "#2563eb");
-        h += "<div style='background:#fff;border:1px solid #cbd5e1;border-left:5px solid " + daysColor + ";border-radius:10px;padding:8px 10px;margin-bottom:6px;'>";
+        h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-left:5px solid " + daysColor + ";border-radius:10px;padding:8px 10px;margin-bottom:6px;'>";
         h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
         h += "<span>📄 " + item.billNo + " - " + item.medName + "</span>";
-        h += "<span style='color:#dc2626;'>₹" + item.amount.toFixed(2) + "</span></div>";
-        h += "<div style='font-size:11px;color:#64748b;margin-top:2px;'>🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
-        h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:4px;'>";
+        h += "<span style='color:#dc2626;'>₹" + parseFloat(item.amount || 0).toFixed(2) + "</span></div>";
+        h += "<div style='font-size:11px;color:var(--text-muted);margin-top:2px;'>🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
+        h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:5px;gap:6px;flex-wrap:wrap;'>";
         h += "<span style='font-size:10px;font-weight:bold;padding:2px 6px;border-radius:4px;background:#fef2f2;color:" + daysColor + ";'>⏳ " + item.daysUnpaid + " Days Overdue</span>";
-        h += "<button type='button' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")' style='font-size:10px;padding:3px 8px;background:#2563eb;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;'>⚙️ Update</button>";
-        h += "</div></div>";
+        h += "<div style='display:flex;gap:5px;'>";
+        h += "<button type='button' class='mini-btn' style='background:#16a34a;' onclick='openMarkPaidModal(" + i + ")'>✓ Mark Paid</button>";
+        h += "<button type='button' class='mini-btn' style='background:#2563eb;' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")'>⚙️ Edit</button>";
+        h += "</div></div></div>";
       }
       area.innerHTML = h;
     })
@@ -562,11 +1559,50 @@ function loadUnpaidDues() {
     });
 }
 
+function openMarkPaidModal(index) {
+  var item = unpaidBillsCache[index];
+  if (!item) return;
+  document.getElementById("mpRowNumber").value = item.rowNumber || "";
+  document.getElementById("mpStockStatus").value = item.stockStatus || "In Stock";
+  document.getElementById("markPaidInfo").textContent = "📄 Bill #" + item.billNo + " | " + item.medName + " | ₹" + parseFloat(item.amount || 0).toFixed(2);
+  document.getElementById("mpPayDate").value = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
+  document.getElementById("mpTxnNo").value = "";
+  document.getElementById("markPaidModal").style.display = "flex";
+}
+
+function closeMarkPaidModal() {
+  document.getElementById("markPaidModal").style.display = "none";
+}
+
+function confirmMarkPaid() {
+  var rowNo = document.getElementById("mpRowNumber").value;
+  var payDate = document.getElementById("mpPayDate").value.trim();
+  var txnNo = document.getElementById("mpTxnNo").value.trim();
+  if (!rowNo) { alert("Row number missing!"); return; }
+  var btn = document.getElementById("bConfirmMarkPaid");
+  btn.disabled = true; btn.textContent = "⏳ Saving...";
+
+  callApi("updateStockInBill", {
+    rowNumber: rowNo,
+    billStatus: "Paid",
+    stockStatus: document.getElementById("mpStockStatus").value || "In Stock",
+    payDate: payDate,
+    txnNo: txnNo
+  }).then(function() {
+    btn.disabled = false; btn.textContent = "💾 Mark as Paid";
+    closeMarkPaidModal();
+    loadUnpaidDues();
+  }).catch(function(err) {
+    btn.disabled = false; btn.textContent = "💾 Mark as Paid";
+    alert("Error: " + err.message);
+  });
+}
+
 function doSearchBillsByMed() {
   var q = document.getElementById("srchMedBillQuery").value.trim();
   if (!q) { alert("Please enter medicine name!"); return; }
   var area = document.getElementById("medBillResults");
-  area.innerHTML = "<p style='text-align:center;color:#64748b;'>Searching...</p>";
+  area.innerHTML = "<p style='text-align:center;color:var(--text-muted);'>Searching...</p>";
 
   callApi("searchBillsByMedicine", q)
     .then(function(res) {
@@ -574,15 +1610,15 @@ function doSearchBillsByMed() {
         area.innerHTML = "<p style='text-align:center;color:#dc2626;font-weight:bold;'>No invoice records found!</p>";
         return;
       }
-      var h = "<p style='font-size:11px;font-weight:bold;color:#475569;'>Matching Invoices: " + res.length + "</p>";
+      var h = "<p style='font-size:11px;font-weight:bold;color:var(--text-muted);'>Matching Invoices: " + res.length + "</p>";
       for (var i = 0; i < res.length; i++) {
         var item = res[i];
         var isPaid = (item.billStatus.toLowerCase() === 'paid');
-        h += "<div style='background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:6px;'>";
+        h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:8px;margin-bottom:6px;'>";
         h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
-        h += "<a href='javascript:void(0)' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")' style='color:#2563eb;text-decoration:underline;'>📄 " + item.billNo + "</a>";
+        h += "<a href='javascript:void(0)' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")' style='color:var(--primary);text-decoration:underline;'>📄 " + item.billNo + "</a>";
         h += "<span style='color:" + (isPaid ? "#16a34a" : "#dc2626") + "'>" + item.billStatus + " (₹" + item.amount + ")</span></div>";
-        h += "<div style='font-size:11px;color:#64748b;margin-top:2px;'>💊 " + item.medName + " | 🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
+        h += "<div style='font-size:11px;color:var(--text-muted);margin-top:2px;'>💊 " + item.medName + " | 🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
         h += "</div>";
       }
       area.innerHTML = h;
@@ -591,52 +1627,33 @@ function doSearchBillsByMed() {
       area.innerHTML = "<p style='color:red;text-align:center;'>Error: " + err.message + "</p>";
     });
 }
-function saveRecentBill(res) {
+
+// ==========================================
+// 8. INITIALIZATION
+// ==========================================
+window.onload = function() {
   try {
-    var list = JSON.parse(localStorage.getItem("mahajan_recent_bills") || "[]");
-    list.unshift({
-      recNo: res.recNo || "-",
-      patientName: res.patientName || "Patient",
-      mobile: res.mobile || "",
-      grandTotal: res.grandTotal || 0,
-      pdfUrl: res.pdfUrl || "",
-      fileId: res.fileId || "",
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    });
-    if (list.length > 15) list = list.slice(0, 15);
-    localStorage.setItem("mahajan_recent_bills", JSON.stringify(list));
-    renderRecentBills();
+    var savedTheme = localStorage.getItem("mahajan_theme") || "default-light";
+    applyTheme(savedTheme);
   } catch (e) {}
-}
 
-function renderRecentBills() {
-  var stArea = document.getElementById("stArea");
-  if (!stArea) return;
-  var box = document.getElementById("recentBillsBox");
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "recentBillsBox";
-    box.style.marginTop = "16px";
-    stArea.parentNode.insertBefore(box, stArea.nextSibling);
-  }
-  var list = JSON.parse(localStorage.getItem("mahajan_recent_bills") || "[]");
-  if (!list.length) {
-    box.innerHTML = "";
-    return;
-  }
-  var h = "<div style='font-weight:bold;font-size:13px;color:#334155;margin-bottom:6px;'>🕒 Recent Bills (Last " + list.length + ")</div>";
-  for (var i = 0; i < list.length; i++) {
-    var b = list[i];
-    var safeName = (b.patientName || "").replace(/'/g, "\\'");
-    h += "<div style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-bottom:6px;'>";
-    h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;color:#0f172a;'><span>" + b.patientName + " (" + b.recNo + ")</span><span style='color:#16a34a;'>₹" + parseFloat(b.grandTotal).toFixed(2) + "</span></div>";
-    h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:6px;'>";
-    h += "<span style='font-size:11px;color:#64748b;'>⏰ " + b.time + "</span>";
-    h += "<div style='display:flex;gap:6px;'>";
-    h += "<a href='" + b.pdfUrl + "' target='_blank' style='padding:4px 8px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:11px;font-weight:bold;'>📥 PDF</a>";
-    h += "<button type='button' onclick='sendWhatsAppNow(\"" + b.mobile + "\", \"" + b.pdfUrl + "\", \"" + b.fileId + "\", \"" + b.recNo + "\", \"" + safeName + "\", " + b.grandTotal + ")' style='padding:4px 8px;background:#16a34a;color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:bold;'>📱 WA</button>";
-    h += "</div></div></div>";
-  }
-  box.innerHTML = h;
-}
+  updateOnlineStatus();
+  window.addEventListener("online", updateOnlineStatus);
+  window.addEventListener("offline", updateOnlineStatus);
 
+  try {
+    var t = getLocalTodayString();
+    document.getElementById("pD").value = t;
+    document.getElementById("inDate").value = t;
+    document.getElementById("rNo").value = "INV-" + Math.floor(1000 + Math.random() * 9000);
+    aRow();
+    addMultiStockRow();
+    autoSelectShiftDoctor();
+  } catch (e) {}
+
+  loadStock();
+  renderBillsLog();
+  renderTodayCounters();
+  checkDraftBanner();
+  cTot();
+};
