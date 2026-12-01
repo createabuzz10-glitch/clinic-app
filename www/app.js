@@ -1263,10 +1263,13 @@ function sendWhatsAppNow(mobileNum, pdfUrl, fileId, recNo, patientName, grandTot
 function swTab(t) {
   document.getElementById("vS").style.display = (t === "s" ? "block" : "none");
   document.getElementById("vB").style.display = (t === "b" ? "block" : "none");
+  document.getElementById("vR").style.display = (t === "r" ? "block" : "none");
   document.getElementById("vI").style.display = (t === "i" ? "block" : "none");
   document.getElementById("bS").className = "tab " + (t === "s" ? "active" : "");
   document.getElementById("bB").className = "tab " + (t === "b" ? "active" : "");
+  document.getElementById("bR").className = "tab " + (t === "r" ? "active" : "");
   document.getElementById("bI").className = "tab " + (t === "i" ? "active" : "");
+  if (t === "r") populateReturnInvoiceDropdown();
   if (t === "i" && document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
 }
 
@@ -1657,3 +1660,297 @@ window.onload = function() {
   checkDraftBanner();
   cTot();
 };
+
+
+// ==========================================
+// 9. INVOICE-BASED PATIENT MEDICINE RETURN (SAME-DAY SALES ADJUST + MASTER STOCK ADD)
+// ==========================================
+var activeReturnInvoice = null;
+
+function populateReturnInvoiceDropdown() {
+  var sel = document.getElementById("retInvDropdown");
+  if (!sel) return;
+  var logs = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  sel.innerHTML = "<option value=''>-- Select recent invoice (" + logs.length + ") --</option>";
+  logs.forEach(function(b) {
+    if (b.cancelled) return;
+    var opt = document.createElement("option");
+    opt.value = b.recNo || "";
+    opt.textContent = (b.recNo || "-") + " | " + (b.patientName || "Patient") + " | " + (b.date || "") + " (₹" + parseFloat(b.grandTotal || 0).toFixed(0) + ")";
+    sel.appendChild(opt);
+  });
+}
+
+function lookupInvoiceForReturn() {
+  var invNo = (document.getElementById("retInvInput").value || "").trim();
+  var statusEl = document.getElementById("retInvStatus");
+  var cardEl = document.getElementById("retInvoiceCard");
+  if (!invNo) { alert("Please enter Invoice / Receipt number!"); return; }
+
+  cardEl.style.display = "none";
+  statusEl.innerHTML = "<span style='color:var(--primary);'>⏳ Searching invoice " + invNo + "...</span>";
+
+  // 1. Check local bills log first
+  var logs = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var localMatch = logs.find(function(b) {
+    return !b.cancelled && String(b.recNo || "").toLowerCase() === invNo.toLowerCase();
+  });
+
+  if (localMatch && localMatch.payload && localMatch.payload.items && localMatch.payload.items.length) {
+    statusEl.innerHTML = "";
+    renderInvoiceReturnItems({
+      recNo: localMatch.recNo,
+      date: (localMatch.date || getLocalTodayString()).slice(0, 10),
+      patientName: localMatch.patientName || "Patient",
+      mobile: localMatch.mobile || "",
+      payMode: localMatch.payMode || "Cash",
+      discountPct: (localMatch.payload && localMatch.payload.discountPct !== undefined) ? parseFloat(localMatch.payload.discountPct) : 10,
+      items: localMatch.payload.items,
+      source: "local"
+    });
+    return;
+  }
+
+  // 2. Fallback to Apps Script backend lookup
+  callApi("findPatientInvoice", invNo)
+    .then(function(res) {
+      if (!res || !res.found || !res.items || !res.items.length) {
+        statusEl.innerHTML = "<span style='color:#dc2626;'>❌ Invoice '" + invNo + "' nahi mila!</span>";
+        return;
+      }
+      statusEl.innerHTML = "";
+      res.source = "sheet";
+      renderInvoiceReturnItems(res);
+    })
+    .catch(function(err) {
+      statusEl.innerHTML = "<span style='color:#dc2626;'>❌ Invoice lookup error: " + err.message + "</span>";
+    });
+}
+
+function renderInvoiceReturnItems(inv) {
+  activeReturnInvoice = inv;
+  var today = getLocalTodayString();
+  var isSameDay = (String(inv.date || "").slice(0, 10) === today);
+  var discPct = (inv.discountPct !== undefined && !isNaN(parseFloat(inv.discountPct))) ? parseFloat(inv.discountPct) : 10;
+
+  var hdr = "<div><b>Receipt:</b> " + inv.recNo + " | <b>Date:</b> " + inv.date +
+    (isSameDay ? " <span class='badge' style='background:#dcfce7;color:#15803d;margin:0;'>Same-Day (Daily Sales Qty Auto-Update)</span>"
+               : " <span class='badge' style='background:#fef3c7;color:#b45309;margin:0;'>Previous-Day Return</span>") +
+    "</div>" +
+    "<div><b>Patient:</b> " + inv.patientName + (inv.mobile ? " (" + inv.mobile + ")" : "") + " | <b>Discount:</b> " + discPct + "%</div>";
+  document.getElementById("retInvHeader").innerHTML = hdr;
+
+  var listEl = document.getElementById("retInvItemsList");
+  var h = "";
+  inv.items.forEach(function(it, idx) {
+    var soldStrips = parseInt(it.strips !== undefined ? it.strips : (it.unit === "Strip" ? (it.rawQty || 1) : 0), 10) || 0;
+    var soldTabs = parseInt(it.extraTabs !== undefined ? it.extraTabs : (it.unit === "Tablet" ? (it.rawQty || 1) : 0), 10) || 0;
+
+    var stripOpts = "";
+    for (var s = 0; s <= soldStrips; s++) stripOpts += "<option value='" + s + "'>" + s + "</option>";
+    var tabOpts = "";
+    for (var t = 0; t <= soldTabs; t++) tabOpts += "<option value='" + t + "'>" + t + "</option>";
+
+    h += "<div class='ret-inv-item' data-idx='" + idx + "' style='background:var(--card-bg);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;margin-top:6px;'>";
+    h += "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;'>";
+    h += "<label style='display:flex;align-items:center;gap:6px;margin:0;font-size:13px;cursor:pointer;'>";
+    h += "<input type='checkbox' class='ri-chk' style='width:auto;margin:0;' onchange='recalcInvoiceReturn()'> <span>" + it.name + "</span>";
+    h += "</label>";
+    h += "<span style='font-size:11px;color:var(--text-muted);font-weight:700;'>Sold: " + (it.qtyStr || (soldStrips + " Strip")) + "</span>";
+    h += "</div>";
+    h += "<div style='font-size:11px;color:var(--primary);margin-top:2px;'>🏷️ Batch: " + (it.batch || "-") + " | Paid Amt: ₹" + parseFloat(it.amount || 0).toFixed(2) + "</div>";
+
+    h += "<div class='g3' style='margin-top:5px;'>";
+    h += "<div><label style='margin-top:2px;'>Return Strips:</label><select class='ri-strip' onchange='autoCheckReturnRow(this); recalcInvoiceReturn();'>" + stripOpts + "</select></div>";
+    h += "<div><label style='margin-top:2px;'>Return Tabs:</label><select class='ri-tab' onchange='autoCheckReturnRow(this); recalcInvoiceReturn();'>" + tabOpts + "</select></div>";
+    h += "<div><label style='margin-top:2px;'>Return Val:</label><input type='text' class='ri-val' readonly value='₹0.00' style='background:var(--surface-soft);font-weight:bold;'></div>";
+    h += "</div></div>";
+  });
+
+  listEl.innerHTML = h;
+  document.getElementById("retInvoiceCard").style.display = "block";
+  recalcInvoiceReturn();
+}
+
+function autoCheckReturnRow(selEl) {
+  var box = selEl.closest(".ret-inv-item");
+  if (!box) return;
+  var s = parseInt(box.querySelector(".ri-strip").value || 0, 10);
+  var t = parseInt(box.querySelector(".ri-tab").value || 0, 10);
+  var chk = box.querySelector(".ri-chk");
+  if (chk) chk.checked = (s > 0 || t > 0);
+}
+
+function recalcInvoiceReturn() {
+  if (!activeReturnInvoice) return;
+  var discPct = (activeReturnInvoice.discountPct !== undefined && !isNaN(parseFloat(activeReturnInvoice.discountPct))) ? parseFloat(activeReturnInvoice.discountPct) : 10;
+  var grossRet = 0;
+
+  document.querySelectorAll("#retInvItemsList .ret-inv-item").forEach(function(box) {
+    var idx = parseInt(box.getAttribute("data-idx"), 10);
+    var it = activeReturnInvoice.items[idx];
+    var chk = box.querySelector(".ri-chk").checked;
+    var retStrips = parseInt(box.querySelector(".ri-strip").value || 0, 10);
+    var retTabs = parseInt(box.querySelector(".ri-tab").value || 0, 10);
+
+    var val = 0;
+    if (chk && it && (retStrips > 0 || retTabs > 0)) {
+      var mObj = findMatchingMedicines(it.name)[0];
+      var tabsPerStrip = (mObj && parseFloat(mObj.tabs) > 1) ? parseFloat(mObj.tabs) : 1;
+      var stripRate = parseFloat(it.rate || 0) || (mObj ? parseFloat(mObj.price || 0) : 0);
+      var tabRate = (tabsPerStrip > 1) ? (stripRate / tabsPerStrip) : stripRate;
+      val = (retStrips * stripRate) + (retTabs * tabRate);
+    }
+    box.querySelector(".ri-val").value = "₹" + val.toFixed(2);
+    grossRet += val;
+  });
+
+  var discDeduction = grossRet * (discPct / 100);
+  var netRefund = Math.max(0, grossRet - discDeduction);
+
+  document.getElementById("retGrossAmt").textContent = "₹" + grossRet.toFixed(2);
+  document.getElementById("retDiscLabel").textContent = "Less Discount (" + discPct + "%):";
+  document.getElementById("retDiscAmt").textContent = "-₹" + discDeduction.toFixed(2);
+  document.getElementById("retNetRefund").textContent = "₹" + netRefund.toFixed(2);
+}
+
+function submitInvoiceReturn() {
+  if (!activeReturnInvoice) return;
+  var returnItems = [];
+  var discPct = (activeReturnInvoice.discountPct !== undefined && !isNaN(parseFloat(activeReturnInvoice.discountPct))) ? parseFloat(activeReturnInvoice.discountPct) : 10;
+
+  document.querySelectorAll("#retInvItemsList .ret-inv-item").forEach(function(box) {
+    var idx = parseInt(box.getAttribute("data-idx"), 10);
+    var it = activeReturnInvoice.items[idx];
+    var chk = box.querySelector(".ri-chk").checked;
+    var retStrips = parseInt(box.querySelector(".ri-strip").value || 0, 10);
+    var retTabs = parseInt(box.querySelector(".ri-tab").value || 0, 10);
+    if (!chk || !it || (retStrips <= 0 && retTabs <= 0)) return;
+
+    var soldStrips = parseInt(it.strips !== undefined ? it.strips : (it.unit === "Strip" ? (it.rawQty || 1) : 0), 10) || 0;
+    var soldTabs = parseInt(it.extraTabs !== undefined ? it.extraTabs : (it.unit === "Tablet" ? (it.rawQty || 1) : 0), 10) || 0;
+    var remStrips = Math.max(0, soldStrips - retStrips);
+    var remTabs = Math.max(0, soldTabs - retTabs);
+
+    var mObj = findMatchingMedicines(it.name)[0];
+    var tabsPerStrip = (mObj && parseFloat(mObj.tabs) > 1) ? parseFloat(mObj.tabs) : 1;
+    var stripRate = parseFloat(it.rate || 0) || (mObj ? parseFloat(mObj.price || 0) : 0);
+    var tabRate = (tabsPerStrip > 1) ? (stripRate / tabsPerStrip) : stripRate;
+    var grossVal = (retStrips * stripRate) + (retTabs * tabRate);
+    var netVal = Math.max(0, grossVal * (1 - discPct / 100));
+
+    var remQtyParts = [];
+    if (remStrips > 0) remQtyParts.push(remStrips + (remStrips === 1 ? " Strip" : " Strips"));
+    if (remTabs > 0) remQtyParts.push(remTabs + (remTabs === 1 ? " Tab" : " Tabs"));
+
+    returnItems.push({
+      name: it.name,
+      batch: it.batch || "-",
+      retStrips: retStrips,
+      retTabs: retTabs,
+      retRawQty: retStrips + (tabsPerStrip > 1 ? (retTabs / tabsPerStrip) : retTabs),
+      remStrips: remStrips,
+      remTabs: remTabs,
+      remRawQty: remStrips + (tabsPerStrip > 1 ? (remTabs / tabsPerStrip) : remTabs),
+      remQtyStr: remQtyParts.join(" + ") || "0",
+      remAmount: Math.max(0, (remStrips * stripRate) + (remTabs * tabRate)),
+      grossReturnAmt: grossVal,
+      netRefundAmt: netVal
+    });
+  });
+
+  if (!returnItems.length) {
+    alert("Kripya return karne wali kam se kam 1 medicine aur uski quantity select karein!");
+    return;
+  }
+
+  var today = getLocalTodayString();
+  var isSameDay = (String(activeReturnInvoice.date || "").slice(0, 10) === today);
+  var totalNetRefund = returnItems.reduce(function(sum, x) { return sum + x.netRefundAmt; }, 0);
+
+  var payload = {
+    recNo: activeReturnInvoice.recNo,
+    invoiceDate: activeReturnInvoice.date,
+    returnDate: today,
+    isSameDay: isSameDay,
+    patientName: activeReturnInvoice.patientName,
+    mobile: activeReturnInvoice.mobile || "",
+    payMode: activeReturnInvoice.payMode || "Cash",
+    discountPct: discPct,
+    totalNetRefund: totalNetRefund,
+    items: returnItems
+  };
+
+  var btn = document.getElementById("bProcessReturn");
+  btn.disabled = true;
+  btn.textContent = "⏳ Updating Master Stock & Sales Sheet...";
+
+  callApi("processPatientMedicineReturn", payload)
+    .then(function(res) {
+      btn.disabled = false;
+      btn.textContent = "↩️ Process Return & Update Stock";
+      updateLocalBillAfterReturn(payload);
+      document.getElementById("retInvStatus").innerHTML =
+        "<div class='alert-box alert-info'>✅ " + ((res && res.msg) ? res.msg : ("Return processed! ₹" + totalNetRefund.toFixed(2) + " adjusted & Master Stock updated.")) + "</div>";
+      document.getElementById("retInvoiceCard").style.display = "none";
+      document.getElementById("retInvInput").value = "";
+      populateReturnInvoiceDropdown();
+      loadStock();
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      btn.textContent = "↩️ Process Return & Update Stock";
+      document.getElementById("retInvStatus").innerHTML = "<div class='alert-box alert-err'>Error: " + err.message + "</div>";
+    });
+}
+
+function updateLocalBillAfterReturn(retPayload) {
+  try {
+    var logs = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+    var idx = logs.findIndex(function(b) {
+      return String(b.recNo || "").toLowerCase() === String(retPayload.recNo || "").toLowerCase();
+    });
+    if (idx === -1) return;
+
+    var bill = logs[idx];
+    bill.grandTotal = Math.max(0, (parseFloat(bill.grandTotal || 0) || 0) - (retPayload.totalNetRefund || 0));
+    if (bill.splitDetail) {
+      if ((bill.splitDetail.cash || 0) >= retPayload.totalNetRefund) {
+        bill.splitDetail.cash -= retPayload.totalNetRefund;
+      } else {
+        var rem = retPayload.totalNetRefund - (bill.splitDetail.cash || 0);
+        bill.splitDetail.cash = 0;
+        bill.splitDetail.online = Math.max(0, (bill.splitDetail.online || 0) - rem);
+      }
+    }
+
+    if (bill.payload && bill.payload.items) {
+      var updatedItems = [];
+      bill.payload.items.forEach(function(it) {
+        var matchedRet = retPayload.items.find(function(r) {
+          return String(r.name || "").toLowerCase() === String(it.name || "").toLowerCase() &&
+                 String(r.batch || "-") === String(it.batch || "-");
+        });
+        if (!matchedRet) {
+          updatedItems.push(it);
+        } else if (matchedRet.remStrips > 0 || matchedRet.remTabs > 0) {
+          it.strips = matchedRet.remStrips;
+          it.extraTabs = matchedRet.remTabs;
+          it.rawQty = matchedRet.remRawQty;
+          it.qtyStr = matchedRet.remQtyStr;
+          it.amount = matchedRet.remAmount;
+          updatedItems.push(it);
+        }
+      });
+      bill.payload.items = updatedItems;
+      if (!updatedItems.length && bill.grandTotal <= 0.01) {
+        bill.cancelled = true;
+      }
+    }
+
+    logs[idx] = bill;
+    localStorage.setItem("mahajan_bills_log", JSON.stringify(logs));
+    renderBillsLog();
+    renderTodayCounters();
+  } catch (e) {}
+}

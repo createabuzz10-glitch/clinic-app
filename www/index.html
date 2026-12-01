@@ -170,8 +170,9 @@
     </div>
 
     <div class="tabs">
-      <button type="button" class="tab active" id="bS" onclick="swTab('s')">📦 Stock Check</button>
+      <button type="button" class="tab active" id="bS" onclick="swTab('s')">📦 Stock</button>
       <button type="button" class="tab" id="bB" onclick="swTab('b')">🧾 New Bill</button>
+      <button type="button" class="tab" id="bR" onclick="swTab('r')">↩️ Return</button>
       <button type="button" class="tab" id="bI" onclick="swTab('i')">📥 Stock Log</button>
     </div>
 
@@ -327,6 +328,47 @@
       <button type="button" class="bsub" id="bPreview" onclick="openBillPreview()">📄 Preview Bill</button>
       <div id="stArea" style="margin-top:8px;text-align:center;"></div>
       <div id="billsLogBox" style="margin-top:14px;"></div>
+    </div>
+
+    
+    <!-- TAB 4: INVOICE MEDICINE RETURN -->
+    <div id="vR" style="display:none;">
+      <div class="scard" style="border-left-color:#ea580c;">
+        <div style="font-weight:800;font-size:14px;color:#c2410c;">↩️ Patient Medicine Return (By Invoice No)</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+          Invoice number daalein → medicine & return qty chunein → Master Stock mein wapas add hoga aur same-day Daily Sales/Stock sheet mein qty adjust ho jayegi (jaise 3 strips me se 1 wapas = 2 strips).
+        </div>
+      </div>
+
+      <label>🧾 Enter or Select Invoice / Receipt No:</label>
+      <div style="display:flex;gap:6px;">
+        <input type="text" id="retInvInput" placeholder="e.g. INV-4821">
+        <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;" onclick="lookupInvoiceForReturn()">🔍 Find</button>
+      </div>
+
+      <label style="margin-top:6px;">📋 Or Pick from Recent Invoices:</label>
+      <select id="retInvDropdown" onchange="if(this.value){document.getElementById('retInvInput').value=this.value; lookupInvoiceForReturn();}">
+        <option value="">-- Select recent invoice --</option>
+      </select>
+
+      <div id="retInvStatus" style="margin-top:8px;font-size:12px;font-weight:700;"></div>
+
+      <div id="retInvoiceCard" style="display:none;margin-top:10px;">
+        <div class="ibox" style="border-color:#ea580c;">
+          <div id="retInvHeader" style="font-size:12px;font-weight:700;line-height:1.5;"></div>
+          <div id="retInvItemsList" style="margin-top:8px;"></div>
+
+          <div class="sbox" style="margin-top:10px;">
+            <div class="sline"><span>Return Medicine Value:</span><span id="retGrossAmt">₹0.00</span></div>
+            <div class="sline" style="color:#ef4444;"><span id="retDiscLabel">Less Discount:</span><span id="retDiscAmt">-₹0.00</span></div>
+            <div class="sline" style="font-weight:800;font-size:14px;color:#c2410c;border-top:1.5px dashed var(--summary-border);padding-top:5px;">
+              <span>Net Refund / Adjustment:</span><span id="retNetRefund">₹0.00</span>
+            </div>
+          </div>
+
+          <button type="button" class="bsub" id="bProcessReturn" style="background:linear-gradient(135deg,#c2410c 0%,#ea580c 100%);" onclick="submitInvoiceReturn()">↩️ Process Return & Update Stock</button>
+        </div>
+      </div>
     </div>
 
     <!-- TAB 3: STOCK LOG -->
