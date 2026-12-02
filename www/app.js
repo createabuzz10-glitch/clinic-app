@@ -50,13 +50,80 @@ function pullRefreshCurrentTab() {
   if (document.getElementById("vS").style.display !== "none") {
     loadStock();
   } else if (document.getElementById("vI").style.display !== "none") {
-    if (document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
-    else loadStock();
+    if (document.getElementById("panelDues").style.display !== "none" || document.getElementById("panelUpd").style.display !== "none") {
+      loadUnpaidDues();
+    } else {
+      loadStock();
+      loadUnpaidDues();
+    }
   } else {
     loadStock();
     renderBillsLog();
     renderTodayCounters();
   }
+}
+
+function initPullToRefresh() {
+  var banner = document.getElementById("ptrBanner");
+  if (!banner) return;
+  var startY = 0;
+  var pulling = false;
+  var readyToRefresh = false;
+  var threshold = 95;
+
+  function getScrollTop() {
+    return window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
+  }
+
+  document.addEventListener("touchstart", function(e) {
+    if (!e.touches || e.touches.length !== 1) return;
+    if (getScrollTop() <= 2) {
+      startY = e.touches[0].clientY;
+      pulling = true;
+      readyToRefresh = false;
+    } else {
+      pulling = false;
+    }
+  }, { passive: true });
+
+  document.addEventListener("touchmove", function(e) {
+    if (!pulling || !e.touches || e.touches.length !== 1) return;
+    var deltaY = e.touches[0].clientY - startY;
+    if (deltaY > 12 && getScrollTop() <= 2) {
+      var topPos = Math.min(-54 + deltaY * 0.55, 18);
+      banner.classList.add("visible");
+      banner.style.top = topPos + "px";
+      if (deltaY >= threshold) {
+        readyToRefresh = true;
+        banner.textContent = "⬆️ Release to refresh";
+      } else {
+        readyToRefresh = false;
+        banner.textContent = "⬇️ Pull down to refresh";
+      }
+    }
+  }, { passive: true });
+
+  function hideBanner(delay) {
+    setTimeout(function() {
+      banner.style.top = "-54px";
+      banner.classList.remove("visible");
+      banner.textContent = "⬇️ Pull down to refresh";
+    }, delay || 250);
+  }
+
+  document.addEventListener("touchend", function() {
+    if (!pulling) return;
+    pulling = false;
+    if (readyToRefresh) {
+      banner.textContent = "🔄 Refreshing...";
+      banner.style.top = "16px";
+      banner.classList.add("visible");
+      try { pullRefreshCurrentTab(); } catch (err) {}
+      hideBanner(650);
+    } else {
+      hideBanner(60);
+    }
+  }, { passive: true });
 }
 
 function getLocalTodayString() {
@@ -356,11 +423,11 @@ function rCards(l) {
 
     h += "<div class='" + cardClass + "'>";
     h += "<div style='display:flex;justify-content:space-between;align-items:flex-start;gap:6px;'>";
-    h += "<div style='font-weight:bold;font-size:14px;'>" + (isDisc ? "⚠️ [Discontinued] " : "") + m.name + "</div>";
-    h += "<label style='display:flex;align-items:center;gap:4px;margin:0;font-size:11px;cursor:pointer;white-space:nowrap;'><input type='checkbox' style='width:auto;margin:0;' " + checkedAttr + " onchange='toggleMrOrderItem(\"" + safeMedName + "\", this.checked)'> MR Order</label>";
+    h += "<div style='font-weight:bold;font-size: 1rem;'>" + (isDisc ? "⚠️ [Discontinued] " : "") + m.name + "</div>";
+    h += "<label style='display:flex;align-items:center;gap:4px;margin:0;font-size: 0.79rem;cursor:pointer;white-space:nowrap;'><input type='checkbox' style='width:auto;margin:0;' " + checkedAttr + " onchange='toggleMrOrderItem(\"" + safeMedName + "\", this.checked)'> MR Order</label>";
     h += "</div>";
-    h += "<div style='font-size:12px;font-weight:bold;color:var(--primary);margin-top:2px;'>📦 Stock: " + stockDisp + (rackTag ? " &nbsp;|&nbsp; 📍 Rack: " + rackTag : "") + "</div>";
-    h += "<div style='font-size:11px;color:var(--text-muted);margin-top:2px;'>🏷️ Batch: " + (m.batch || "-") + " | 📅 Exp: " + (m.expiry || "-") + " | 💰 MRP: " + (m.mrp || "-") + "</div>";
+    h += "<div style='font-size: 0.86rem;font-weight:bold;color:var(--primary);margin-top:2px;'>📦 Stock: " + stockDisp + (rackTag ? " &nbsp;|&nbsp; 📍 Rack: " + rackTag : "") + "</div>";
+    h += "<div style='font-size: 0.79rem;color:var(--text-muted);margin-top:2px;'>🏷️ Batch: " + (m.batch || "-") + " | 📅 Exp: " + (m.expiry || "-") + " | 💰 MRP: " + (m.mrp || "-") + "</div>";
 
     if (isDisc) {
       h += "<span class='badge' style='background:#ffedd5;color:#c2410c;'>⚠️ Discontinued (Stock Remaining)</span>";
@@ -520,8 +587,8 @@ function aRow() {
       "<div><label>Extra Tabs:</label><select class='stab' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts + "</select></div>" +
       "<div><label>Amount:</label><input type='text' class='ta' readonly style='background:var(--surface-soft);font-weight:bold;'></div>" +
     "</div>" +
-    "<div id='bt_" + rCount + "' style='font-size:11px;color:var(--primary);font-weight:bold;margin-top:4px;'></div>" +
-    "<div id='rw_" + rCount + "' style='font-size:11px;font-weight:800;margin-top:3px;'></div>";
+    "<div id='bt_" + rCount + "' style='font-size: 0.79rem;color:var(--primary);font-weight:bold;margin-top:4px;'></div>" +
+    "<div id='rw_" + rCount + "' style='font-size: 0.79rem;font-weight:800;margin-top:3px;'></div>";
   c.appendChild(d);
   // Default 1 strip on fresh row
   d.querySelector(".sstrip").value = "1";
@@ -887,7 +954,7 @@ function onPatientMobileInput() {
       nmInp.value = matches[0].patientName;
     }
     if (pastBox) {
-      var h = "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:7px;font-size:11px;'>";
+      var h = "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:7px;font-size: 0.79rem;'>";
       h += "<b>📋 Past Bills (" + matches.length + "):</b> ";
       matches.slice(0, 4).forEach(function(m) {
         h += "<span style='display:inline-block;margin:2px 4px 2px 0;padding:2px 6px;background:var(--surface-soft);border-radius:5px;font-weight:700;'>" +
@@ -1012,7 +1079,7 @@ function openBillPreview() {
   html += "<table class='preview-table'><thead><tr><th>Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>";
   var medTotal = 0;
   for (var k = 0; k < its.length; k++) {
-    html += "<tr><td>" + its[k].name + " <span style='font-size:10px;color:var(--text-muted);'>(" + its[k].batch + ")</span></td><td>" + its[k].qtyStr + "</td><td>₹" + its[k].amount.toFixed(2) + "</td></tr>";
+    html += "<tr><td>" + its[k].name + " <span style='font-size: 0.72rem;color:var(--text-muted);'>(" + its[k].batch + ")</span></td><td>" + its[k].qtyStr + "</td><td>₹" + its[k].amount.toFixed(2) + "</td></tr>";
     medTotal += its[k].amount;
   }
   html += "</tbody></table>";
@@ -1031,7 +1098,7 @@ function openBillPreview() {
   if (consultVal > 0) html += "<div style='color:#2563eb;'>Consultation: ₹" + consultVal.toFixed(2) + "</div>";
   if (extraAmt > 0 && extraName) html += "<div style='color:#d97706;'>" + extraName + ": ₹" + extraAmt.toFixed(2) + "</div>";
   if (roundOffEnabled) html += "<div style='color:var(--text-muted);'>Round-Off Applied</div>";
-  html += "<div style='font-size:14px;font-weight:bold;color:#16a34a;margin-top:4px;'>Grand Total: ₹" + grand.toFixed(2) + "</div></div>";
+  html += "<div style='font-size: 1rem;font-weight:bold;color:#16a34a;margin-top:4px;'>Grand Total: ₹" + grand.toFixed(2) + "</div></div>";
 
   document.getElementById("previewBody").innerHTML = html;
   document.getElementById("previewModal").style.display = "flex";
@@ -1061,8 +1128,8 @@ function confirmBillSubmit() {
       var gtFinal = res.grandTotal || submittedPayload.grandTotal || 0;
       var areaHtml = "<p style='color:#15803d;font-weight:bold;margin-bottom:8px;'>" + (res.msg || "Bill Saved!") + "</p>" +
         "<div style='display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px;flex-wrap:wrap;'>" +
-        (res.pdfUrl ? "<a href='" + res.pdfUrl + "' target='_blank' style='padding:10px 14px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:12px;display:inline-block;'>📥 View / Print PDF</a>" : "") +
-        "<button type='button' class='bsub btn-wa' onclick='sendWhatsAppNow(\"" + (res.mobile || submittedPayload.mobile || "") + "\", \"" + (res.pdfUrl || "") + "\", \"" + (res.fileId || "") + "\", \"" + (res.recNo || submittedPayload.recNo || "") + "\", \"" + (res.patientName || submittedPayload.patientName || "").replace(/'/g, "\\'") + "\", " + gtFinal + ")' style='margin:0;width:auto;padding:10px 14px;font-size:12px;'>📱 Send on WhatsApp</button>" +
+        (res.pdfUrl ? "<a href='" + res.pdfUrl + "' target='_blank' style='padding:10px 14px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;font-size: 0.86rem;display:inline-block;'>📥 View / Print PDF</a>" : "") +
+        "<button type='button' class='bsub btn-wa' onclick='sendWhatsAppNow(\"" + (res.mobile || submittedPayload.mobile || "") + "\", \"" + (res.pdfUrl || "") + "\", \"" + (res.fileId || "") + "\", \"" + (res.recNo || submittedPayload.recNo || "") + "\", \"" + (res.patientName || submittedPayload.patientName || "").replace(/'/g, "\\'") + "\", " + gtFinal + ")' style='margin:0;width:auto;padding:10px 14px;font-size: 0.86rem;'>📱 Send on WhatsApp</button>" +
         "</div>";
 
       document.getElementById("stArea").innerHTML = areaHtml;
@@ -1144,18 +1211,18 @@ function renderBillsLog() {
     box.innerHTML = "";
     return;
   }
-  var h = "<div style='font-weight:bold;font-size:13px;color:var(--text-main);margin-bottom:6px;'>🕒 Recent Bills & Log (" + Math.min(list.length, 15) + ")</div>";
+  var h = "<div style='font-weight:bold;font-size: 0.93rem;color:var(--text-main);margin-bottom:6px;'>🕒 Recent Bills & Log (" + Math.min(list.length, 15) + ")</div>";
   var limit = Math.min(list.length, 15);
   for (var i = 0; i < limit; i++) {
     var b = list[i];
     var safeName = (b.patientName || "").replace(/'/g, "\\'");
     var isCanc = !!b.cancelled;
     h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:8px;margin-bottom:6px;opacity:" + (isCanc ? "0.65" : "1") + ";'>";
-    h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
+    h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size: 0.93rem;'>";
     h += "<span>" + (isCanc ? "❌ [CANCELLED] " : "") + b.patientName + " (" + b.recNo + ")</span>";
     h += "<span style='color:" + (isCanc ? "#dc2626" : "#16a34a") + ";'>₹" + parseFloat(b.grandTotal || 0).toFixed(2) + "</span></div>";
     h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:6px;flex-wrap:wrap;gap:6px;'>";
-    h += "<span style='font-size:11px;color:var(--text-muted);'>⏰ " + (b.time || "") + " • " + (b.payMode || "Cash") + "</span>";
+    h += "<span style='font-size: 0.79rem;color:var(--text-muted);'>⏰ " + (b.time || "") + " • " + (b.payMode || "Cash") + "</span>";
     h += "<div style='display:flex;gap:5px;flex-wrap:wrap;'>";
     if (b.payload) {
       h += "<button type='button' class='mini-btn' style='background:#f59e0b;' onclick='loadBillFromLog(" + i + ")'>✏️ Edit</button>";
@@ -1164,7 +1231,7 @@ function renderBillsLog() {
       h += "<button type='button' class='mini-btn' style='background:#dc2626;' onclick='cancelBillFromLog(" + i + ")'>🚫 Cancel</button>";
     }
     if (b.pdfUrl) {
-      h += "<a href='" + b.pdfUrl + "' target='_blank' style='padding:4px 8px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:11px;font-weight:bold;'>📥 PDF</a>";
+      h += "<a href='" + b.pdfUrl + "' target='_blank' style='padding:4px 8px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size: 0.79rem;font-weight:bold;'>📥 PDF</a>";
     }
     h += "<button type='button' class='mini-btn' style='background:#16a34a;' onclick='sendWhatsAppNow(\"" + (b.mobile || "") + "\", \"" + (b.pdfUrl || "") + "\", \"" + (b.fileId || "") + "\", \"" + (b.recNo || "") + "\", \"" + safeName + "\", " + (b.grandTotal || 0) + ")'>📱 WA</button>";
     h += "</div></div></div>";
@@ -1276,8 +1343,8 @@ function swTab(t) {
 var compactModeEnabled = false;
 var fontScaleLevels = [
   { label: "Normal", scale: "1" },
-  { label: "Large", scale: "1.08" },
-  { label: "XL", scale: "1.16" }
+  { label: "Large", scale: "1.18" },
+  { label: "XL", scale: "1.34" }
 ];
 var fontScaleIdx = 0;
 
@@ -1313,7 +1380,7 @@ function swSub(m) {
   document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
   document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
   document.getElementById("stInMsg").innerHTML = "";
-  if (m === "upd") populateUpdateBillDropdowns();
+  if (m === "upd") { populateUpdateBillDropdowns(); if (!unpaidBillsCache || !unpaidBillsCache.length) loadUnpaidDues(); }
   if (m === "dues") loadUnpaidDues();
 }
 
@@ -1423,8 +1490,8 @@ function addMultiStockRow() {
       "<div><label>🏷️ MRP ₹/strip (Col M):</label><input type='number' step='0.01' class='si-mrp' placeholder='e.g. 180.00' oninput='recalcStockInRowMetrics(this)'></div>" +
     "</div>" +
     "<div style='margin-top:4px;'><label>💵 Total Bill Amount ₹ incl. GST (Col I):</label><input type='number' step='0.01' class='si-amt' placeholder='e.g. 1440.00' oninput='recalcStockInRowMetrics(this)'></div>" +
-    "<div class='si-suggest-info' style='font-size:11px;font-weight:700;color:var(--primary);margin-top:4px;'></div>" +
-    "<div class='si-rate-alert' style='font-size:11px;font-weight:800;margin-top:4px;'></div>";
+    "<div class='si-suggest-info' style='font-size: 0.79rem;font-weight:700;color:var(--primary);margin-top:4px;'></div>" +
+    "<div class='si-rate-alert' style='font-size: 0.79rem;font-weight:800;margin-top:4px;'></div>";
   cont.appendChild(div);
   populateSingleStockInSelect(div.querySelector(".si-med"));
 }
@@ -1469,10 +1536,28 @@ function onStockInMedSelected(sel) {
   try { histMeta = JSON.parse(localStorage.getItem("mahajan_stock_med_meta") || "{}"); } catch (e) {}
   var prevMeta = histMeta[medName] || {};
 
-  // Auto-fill MR & Company if known, while staying editable (or blank if not known so XLOOKUP can work)
-  var autoMr = prevMeta.mrCompany || (medObj ? (medObj.mrCompany || medObj.company || "") : "");
-  if (mrInp && autoMr && !mrInp.value.trim()) {
-    mrInp.value = autoMr;
+  // Auto-fill MR & Company from history, master stock, or unpaid bills cache (case-insensitive)
+  var normMed = String(medName || "").trim().toLowerCase();
+  if (!medObj && normMed) {
+    medObj = mData.find(function(x) { return String(x.name || "").trim().toLowerCase() === normMed; });
+  }
+  var histKeyMatch = Object.keys(histMeta).find(function(k) { return String(k).trim().toLowerCase() === normMed; });
+  var resolvedMeta = (histKeyMatch && histMeta[histKeyMatch]) ? histMeta[histKeyMatch] : prevMeta;
+
+  var cacheMrMatch = "";
+  if (normMed && Array.isArray(unpaidBillsCache)) {
+    var uMatch = unpaidBillsCache.find(function(u) {
+      return String(u.medName || "").trim().toLowerCase() === normMed && (u.mrCompany || u.companyAndMr || u.company || u.mr);
+    });
+    if (uMatch) cacheMrMatch = uMatch.mrCompany || uMatch.companyAndMr || uMatch.company || uMatch.mr || "";
+  }
+
+  var autoMr = resolvedMeta.mrCompany ||
+    (medObj ? (medObj.mrCompany || medObj.companyAndMr || medObj.company || medObj.mr || medObj.supplier || "") : "") ||
+    cacheMrMatch;
+
+  if (mrInp) {
+    mrInp.value = autoMr || "";
   }
 
   // Batch + Expiry auto-suggest (editable)
@@ -1653,6 +1738,11 @@ function doStockIn() {
     });
 }
 
+function getUnpaidItemMr(it) {
+  if (!it) return "";
+  return String(it.mrCompany || it.companyAndMr || it.company || it.mr || it.supplier || "").trim();
+}
+
 function populateUpdateBillDropdowns() {
   var mrSel = document.getElementById("updMrDropdown");
   var billSel = document.getElementById("updUnpaidBillDropdown");
@@ -1661,7 +1751,7 @@ function populateUpdateBillDropdowns() {
   var list = unpaidBillsCache || [];
   var mrSet = {};
   list.forEach(function(it) {
-    var mr = (it.mrCompany || "").trim();
+    var mr = getUnpaidItemMr(it);
     if (mr) mrSet[mr] = true;
   });
 
@@ -1691,7 +1781,7 @@ function filterUnpaidBillsBySelectedMr() {
   var selectedMr = mrSel ? mrSel.value : "";
   var filtered = (unpaidBillsCache || []).filter(function(it) {
     if (!selectedMr) return true;
-    return String(it.mrCompany || "").trim() === selectedMr;
+    return getUnpaidItemMr(it) === selectedMr;
   });
 
   if (sumEl) {
@@ -1855,7 +1945,7 @@ function loadUnpaidDues() {
         mrTotals[mr] = (mrTotals[mr] || 0) + (parseFloat(item.amount || 0) || 0);
       });
       if (mrBox) {
-        var mh = "<div style='background:var(--surface-box);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;font-size:11px;'>";
+        var mh = "<div style='background:var(--surface-box);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;font-size: 0.79rem;'>";
         mh += "<div style='font-weight:800;margin-bottom:4px;color:var(--primary);'>🏢 MR-Wise Pending Summary</div>";
         Object.keys(mrTotals).forEach(function(mrKey) {
           mh += "<div style='display:flex;justify-content:space-between;padding:2px 0;font-weight:700;'><span>" + mrKey + "</span><span style='color:#dc2626;'>₹" + mrTotals[mrKey].toFixed(2) + "</span></div>";
@@ -1864,17 +1954,17 @@ function loadUnpaidDues() {
         mrBox.innerHTML = mh;
       }
 
-      var h = "<div style='font-size:12px;margin-bottom:6px;font-weight:bold;color:var(--text-muted);'>Total Unpaid Bills: " + list.length + "</div>";
+      var h = "<div style='font-size: 0.86rem;margin-bottom:6px;font-weight:bold;color:var(--text-muted);'>Total Unpaid Bills: " + list.length + "</div>";
       for (var i = 0; i < list.length; i++) {
         var item = list[i];
         var daysColor = item.daysUnpaid > 30 ? "#dc2626" : (item.daysUnpaid > 15 ? "#d97706" : "#2563eb");
         h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-left:5px solid " + daysColor + ";border-radius:10px;padding:8px 10px;margin-bottom:6px;'>";
-        h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
+        h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size: 0.93rem;'>";
         h += "<span>📄 " + item.billNo + " - " + item.medName + "</span>";
         h += "<span style='color:#dc2626;'>₹" + parseFloat(item.amount || 0).toFixed(2) + "</span></div>";
-        h += "<div style='font-size:11px;color:var(--text-muted);margin-top:2px;'>🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
+        h += "<div style='font-size: 0.79rem;color:var(--text-muted);margin-top:2px;'>🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
         h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:5px;gap:6px;flex-wrap:wrap;'>";
-        h += "<span style='font-size:10px;font-weight:bold;padding:2px 6px;border-radius:4px;background:#fef2f2;color:" + daysColor + ";'>⏳ " + item.daysUnpaid + " Days Overdue</span>";
+        h += "<span style='font-size: 0.72rem;font-weight:bold;padding:2px 6px;border-radius:4px;background:#fef2f2;color:" + daysColor + ";'>⏳ " + item.daysUnpaid + " Days Overdue</span>";
         h += "<div style='display:flex;gap:5px;'>";
         h += "<button type='button' class='mini-btn' style='background:#16a34a;' onclick='openMarkPaidModal(" + i + ")'>✓ Mark Paid</button>";
         h += "<button type='button' class='mini-btn' style='background:#2563eb;' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")'>⚙️ Edit</button>";
@@ -1938,15 +2028,15 @@ function doSearchBillsByMed() {
         area.innerHTML = "<p style='text-align:center;color:#dc2626;font-weight:bold;'>No invoice records found!</p>";
         return;
       }
-      var h = "<p style='font-size:11px;font-weight:bold;color:var(--text-muted);'>Matching Invoices: " + res.length + "</p>";
+      var h = "<p style='font-size: 0.79rem;font-weight:bold;color:var(--text-muted);'>Matching Invoices: " + res.length + "</p>";
       for (var i = 0; i < res.length; i++) {
         var item = res[i];
         var isPaid = (item.billStatus.toLowerCase() === 'paid');
         h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:8px;margin-bottom:6px;'>";
-        h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size:13px;'>";
+        h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size: 0.93rem;'>";
         h += "<a href='javascript:void(0)' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")' style='color:var(--primary);text-decoration:underline;'>📄 " + item.billNo + "</a>";
         h += "<span style='color:" + (isPaid ? "#16a34a" : "#dc2626") + "'>" + item.billStatus + " (₹" + item.amount + ")</span></div>";
-        h += "<div style='font-size:11px;color:var(--text-muted);margin-top:2px;'>💊 " + item.medName + " | 🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
+        h += "<div style='font-size: 0.79rem;color:var(--text-muted);margin-top:2px;'>💊 " + item.medName + " | 🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
         h += "</div>";
       }
       area.innerHTML = h;
@@ -1983,10 +2073,12 @@ window.onload = function() {
   } catch (e) {}
 
   loadStock();
+  loadUnpaidDues();
   renderBillsLog();
   renderTodayCounters();
   checkDraftBanner();
   cTot();
+  initPullToRefresh();
 };
 
 
@@ -2081,13 +2173,13 @@ function renderInvoiceReturnItems(inv) {
 
     h += "<div class='ret-inv-item' data-idx='" + idx + "' style='background:var(--card-bg);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;margin-top:6px;'>";
     h += "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;'>";
-    h += "<label style='display:flex;align-items:center;gap:6px;margin:0;font-size:13px;cursor:pointer;'>";
+    h += "<label style='display:flex;align-items:center;gap:6px;margin:0;font-size: 0.93rem;cursor:pointer;'>";
     h += "<input type='checkbox' class='ri-chk' style='width:auto;margin:0;' onchange='recalcInvoiceReturn()'> <span>" + it.name + "</span>";
     h += "</label>";
     var soldDisplay = it.qtyStr || (soldStrips + (soldStrips === 1 ? " Strip (Pura Patta)" : " Strips (Pure Patte)"));
-    h += "<span style='font-size:11px;color:var(--text-muted);font-weight:700;'>Sold: " + soldDisplay + "</span>";
+    h += "<span style='font-size: 0.79rem;color:var(--text-muted);font-weight:700;'>Sold: " + soldDisplay + "</span>";
     h += "</div>";
-    h += "<div style='font-size:11px;color:var(--primary);margin-top:2px;'>🏷️ Batch: " + (it.batch || "-") + " | Paid Amt: ₹" + parseFloat(it.amount || 0).toFixed(2) + "</div>";
+    h += "<div style='font-size: 0.79rem;color:var(--primary);margin-top:2px;'>🏷️ Batch: " + (it.batch || "-") + " | Paid Amt: ₹" + parseFloat(it.amount || 0).toFixed(2) + "</div>";
 
     h += "<div class='g3' style='margin-top:5px;'>";
     h += "<div><label style='margin-top:2px;'>Return Strips:</label><select class='ri-strip' onchange='autoCheckReturnRow(this); recalcInvoiceReturn();'>" + stripOpts + "</select></div>";

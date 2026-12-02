@@ -59,71 +59,92 @@
     [data-theme="dark-slate"] { --primary: #64748b; --primary-gradient: linear-gradient(135deg, #334155 0%, #64748b 100%); --summary-bg: linear-gradient(135deg, #1e293b 0%, #334155 100%); --summary-border: #64748b; }
 
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
-    html, body { background: var(--page-bg); padding: 0; margin: 0; color: var(--text-main); min-height: 100vh; width: 100%; font-size: 14px; transition: background 0.2s ease, color 0.2s ease; }
+    html { font-size: 1rem; } body { background: var(--page-bg); padding: 0; margin: 0; color: var(--text-main); min-height: 100vh; width: 100%; font-size: 1rem; overscroll-behavior-y: contain; transition: background 0.2s ease, color 0.2s ease; }
     .main-container { background: var(--card-bg); padding: 10px 10px 32px 10px; width: 100%; max-width: 100%; margin: 0; min-height: 100vh; }
     .app-header { text-align: center; margin-bottom: 8px; background: var(--primary-gradient); padding: 12px 10px; border-radius: 12px; color: #ffffff; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25); }
-    .app-header h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: 0.3px; }
-    .app-header p { margin: 2px 0 6px 0; font-size: 11px; color: rgba(255,255,255,0.9); font-weight: 600; }
+    .app-header h2 { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: 0.3px; }
+    .app-header p { margin: 2px 0 6px 0; font-size: 0.79rem; color: rgba(255,255,255,0.9); font-weight: 600; }
     .theme-bar { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: 6px; }
-    .theme-bar select { width: auto; max-width: 240px; padding: 5px 8px; font-size: 11px; border-radius: 8px; background: rgba(255,255,255,0.95); color: #0f172a; border: none; font-weight: 700; margin: 0; }
-    .counter-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--surface-soft); border: 1px solid var(--border-color); border-radius: 10px; padding: 7px 8px; margin-bottom: 8px; font-size: 11px; font-weight: 800; text-align: center; }
-    .counter-item span { display: block; font-size: 13px; color: var(--primary); margin-top: 1px; }
-    .offline-banner { display: none; background: #dc2626; color: #ffffff; text-align: center; font-size: 11px; font-weight: 800; padding: 6px 8px; border-radius: 8px; margin-bottom: 8px; }
-    .draft-banner { display: none; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; border-radius: 8px; padding: 7px 10px; margin-bottom: 8px; font-size: 11px; font-weight: 700; justify-content: space-between; align-items: center; gap: 6px; }
+    .theme-bar select { width: auto; max-width: 240px; padding: 5px 8px; font-size: 0.79rem; border-radius: 8px; background: rgba(255,255,255,0.95); color: #0f172a; border: none; font-weight: 700; margin: 0; }
+    .counter-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--surface-soft); border: 1px solid var(--border-color); border-radius: 10px; padding: 7px 8px; margin-bottom: 8px; font-size: 0.79rem; font-weight: 800; text-align: center; }
+    .counter-item span { display: block; font-size: 0.93rem; color: var(--primary); margin-top: 1px; }
+    .offline-banner { display: none; background: #dc2626; color: #ffffff; text-align: center; font-size: 0.79rem; font-weight: 800; padding: 6px 8px; border-radius: 8px; margin-bottom: 8px; }
+    .draft-banner { display: none; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; border-radius: 8px; padding: 7px 10px; margin-bottom: 8px; font-size: 0.79rem; font-weight: 700; justify-content: space-between; align-items: center; gap: 6px; }
 
     .tabs { display: flex; gap: 4px; margin-bottom: 10px; background: var(--surface-soft); padding: 4px; border-radius: 12px; border: 1px solid var(--border-color); }
-    .tab { flex: 1; padding: 10px 2px; border: none; border-radius: 9px; font-weight: 800; font-size: 12px; background: transparent; color: var(--text-muted); cursor: pointer; text-align: center; transition: all 0.2s ease; }
+    .tab { flex: 1; padding: 10px 2px; border: none; border-radius: 9px; font-weight: 800; font-size: 0.86rem; background: transparent; color: var(--text-muted); cursor: pointer; text-align: center; transition: all 0.2s ease; }
     .tab.active { background: var(--primary); color: #ffffff; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35); }
-    label { font-size: 12px; font-weight: 700; display: block; margin-top: 8px; color: var(--text-main); }
-    input, select, textarea { width: 100%; padding: 10px 11px; border: 2px solid var(--border-color); border-radius: 10px; font-size: 14px; background: var(--surface-box); margin-top: 3px; color: var(--text-main); font-weight: 600; }
+    label { font-size: 0.86rem; font-weight: 700; display: block; margin-top: 8px; color: var(--text-main); }
+    input, select, textarea { width: 100%; padding: 10px 11px; border: 2px solid var(--border-color); border-radius: 10px; font-size: 1rem; background: var(--surface-box); margin-top: 3px; color: var(--text-main); font-weight: 600; }
     input:focus, select:focus, textarea:focus { border-color: var(--primary); background: var(--card-bg); outline: none; }
 
     .chip-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
-    .chip { padding: 6px 9px; border-radius: 999px; border: 1.5px solid var(--border-color); background: var(--surface-soft); color: var(--text-main); font-size: 11px; font-weight: 800; cursor: pointer; }
+    .chip { padding: 6px 9px; border-radius: 999px; border: 1.5px solid var(--border-color); background: var(--surface-soft); color: var(--text-main); font-size: 0.79rem; font-weight: 800; cursor: pointer; }
     .chip.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
 
     .scard { background: var(--card-bg); border: 2px solid var(--border-color); border-left: 6px solid var(--success); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
     .scard.low { border-left-color: #f59e0b; }
     .scard.exp { border-left-color: #dc2626; }
     .scard.disc { border-left-color: #ea580c; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 800; margin-top: 5px; margin-right: 4px; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 800; margin-top: 5px; margin-right: 4px; }
     .card-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-    .mini-btn { padding: 5px 9px; border-radius: 7px; border: none; font-size: 11px; font-weight: 800; cursor: pointer; color: #ffffff; }
+    .mini-btn { padding: 5px 9px; border-radius: 7px; border: none; font-size: 0.79rem; font-weight: 800; cursor: pointer; color: #ffffff; }
 
     .ibox { background: var(--surface-box); border: 2px solid var(--border-color); border-radius: 12px; padding: 10px; margin-top: 8px; position: relative; }
     .bdel { position: absolute; top: 6px; right: 6px; background: #ef4444; color: #ffffff; border: none; border-radius: 50%; width: 26px; height: 26px; font-weight: bold; cursor: pointer; }
     .g3 { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 6px; margin-top: 4px; }
     .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
-    .sbox { background: var(--summary-bg); border: 2px solid var(--summary-border); border-radius: 12px; padding: 12px; margin-top: 12px; font-size: 13px; }
+    .sbox { background: var(--summary-bg); border: 2px solid var(--summary-border); border-radius: 12px; padding: 12px; margin-top: 12px; font-size: 0.93rem; }
     .sline { display: flex; justify-content: space-between; margin-bottom: 5px; font-weight: 700; }
-    .bsub { background: var(--primary-gradient); color: #ffffff; border: none; padding: 13px; border-radius: 12px; font-size: 15px; font-weight: 800; width: 100%; margin-top: 10px; cursor: pointer; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3); }
+    .bsub { background: var(--primary-gradient); color: #ffffff; border: none; padding: 13px; border-radius: 12px; font-size: 1.08rem; font-weight: 800; width: 100%; margin-top: 10px; cursor: pointer; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3); }
     .btn-grn { background: var(--success-gradient); box-shadow: 0 4px 14px rgba(22, 163, 74, 0.3); }
     .btn-wa { background: var(--whatsapp-gradient); box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3); }
-    .btn-sec { background: var(--surface-soft); color: var(--text-main); border: 1.5px solid var(--border-color); padding: 9px 10px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .btn-sec { background: var(--surface-soft); color: var(--text-main); border: 1.5px solid var(--border-color); padding: 9px 10px; border-radius: 10px; font-size: 0.86rem; font-weight: 800; cursor: pointer; }
 
     .sub-tabs { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
-    .sbtn { flex: 1; min-width: 30%; padding: 8px 4px; border: 2px solid var(--border-color); border-radius: 9px; font-size: 11px; font-weight: 800; background: var(--surface-soft); color: var(--text-muted); cursor: pointer; text-align: center; }
+    .sbtn { flex: 1; min-width: 30%; padding: 8px 4px; border: 2px solid var(--border-color); border-radius: 9px; font-size: 0.79rem; font-weight: 800; background: var(--surface-soft); color: var(--text-muted); cursor: pointer; text-align: center; }
     .sbtn.active { background: var(--success); color: #ffffff; border-color: var(--success); }
 
     .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.75); z-index: 9999; align-items: center; justify-content: center; padding: 12px; }
     .modal-card { background: var(--card-bg); color: var(--text-main); border-radius: 16px; padding: 16px; width: 100%; max-width: 100%; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 40px rgba(0,0,0,0.4); border: 2px solid var(--primary); }
     .bill-preview-header { text-align: center; border-bottom: 2px dashed var(--border-color); padding-bottom: 8px; margin-bottom: 10px; }
-    .preview-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    .preview-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 8px; }
     .preview-table th, .preview-table td { border-bottom: 1px solid var(--border-color); padding: 6px 2px; text-align: left; }
     .preview-table th { color: var(--text-muted); font-weight: 700; }
 
     body.compact-mode .ibox, body.compact-mode .scard { padding: 7px 9px; margin-top: 5px; margin-bottom: 5px; }
-    body.compact-mode input, body.compact-mode select, body.compact-mode textarea { padding: 7px 9px; font-size: 13px; }
-    body.compact-mode label { margin-top: 5px; font-size: 11px; }
-    body.compact-mode .bsub { padding: 10px; font-size: 14px; }
+    body.compact-mode input, body.compact-mode select, body.compact-mode textarea { padding: 7px 9px; font-size: 0.93rem; }
+    body.compact-mode label { margin-top: 5px; font-size: 0.79rem; }
+    body.compact-mode .bsub { padding: 10px; font-size: 1rem; }
 
-    .alert-box { padding: 8px 10px; border-radius: 9px; font-size: 12px; font-weight: 700; margin-top: 8px; }
+    .alert-box { padding: 8px 10px; border-radius: 9px; font-size: 0.86rem; font-weight: 700; margin-top: 8px; }
     .alert-warn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
     .alert-err { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
     .alert-info { background: #e0f2fe; color: #075985; border: 1px solid #0284c7; }
+
+    .ptr-banner {
+      position: fixed;
+      top: -54px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10000;
+      background: var(--primary-gradient);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 800;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+      transition: top 0.16s ease, opacity 0.16s ease;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .ptr-banner.visible { opacity: 1; }
   </style>
 </head>
 <body>
+  <div id="ptrBanner" class="ptr-banner">⬇️ Pull down to refresh</div>
   <div class="main-container" id="mainContainer">
     <div class="app-header">
       <h2>🏥 MAHAJAN E.N.T. CLINIC</h2>
@@ -155,9 +176,9 @@
             <option value="dark-slate">20. Pure Slate (Dark)</option>
           </optgroup>
         </select>
-        <button type="button" class="btn-sec" style="padding:5px 8px;font-size:11px;" onclick="pullRefreshCurrentTab()">⬇️ Refresh</button>
-        <button type="button" class="btn-sec" id="btnCompactToggle" style="padding:5px 8px;font-size:11px;" onclick="toggleCompactMode()">📐 Compact: OFF</button>
-        <button type="button" class="btn-sec" id="btnFontScaleToggle" style="padding:5px 8px;font-size:11px;" onclick="cycleFontScale()">🔤 Font: Normal</button>
+        <button type="button" class="btn-sec" style="padding:5px 8px;font-size: 0.79rem;" onclick="pullRefreshCurrentTab()">⬇️ Refresh</button>
+        <button type="button" class="btn-sec" id="btnCompactToggle" style="padding:5px 8px;font-size: 0.79rem;" onclick="toggleCompactMode()">📐 Compact: OFF</button>
+        <button type="button" class="btn-sec" id="btnFontScaleToggle" style="padding:5px 8px;font-size: 0.79rem;" onclick="cycleFontScale()">🔤 Font: Normal</button>
       </div>
     </div>
 
@@ -202,7 +223,7 @@
 
       <div id="mrOrderBar" style="display:none;margin-top:8px;background:var(--surface-box);border:1.5px dashed var(--primary);border-radius:10px;padding:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-          <span style="font-size:12px;font-weight:800;">📋 Selected for MR Order: <span id="mrSelectedCount">0</span></span>
+          <span style="font-size: 0.86rem;font-weight:800;">📋 Selected for MR Order: <span id="mrSelectedCount">0</span></span>
           <button type="button" class="mini-btn" style="background:#16a34a;" onclick="sendMrOrderWhatsApp()">📲 1-Tap MR Order (WA)</button>
         </div>
       </div>
@@ -249,7 +270,7 @@
           <div><label>💵 Cash Amount (₹):</label><input type="number" id="splitCashAmt" placeholder="0" oninput="cTot(); saveDraftBill();"></div>
           <div><label>📲 Online Amount (₹):</label><input type="number" id="splitOnlineAmt" placeholder="0" oninput="cTot(); saveDraftBill();"></div>
         </div>
-        <div id="splitHint" style="font-size:11px;font-weight:700;margin-top:5px;"></div>
+        <div id="splitHint" style="font-size: 0.79rem;font-weight:700;margin-top:5px;"></div>
       </div>
 
       <label style="margin-top:8px;color:var(--primary);">👨‍⚕️ Select Doctor (For Stamp):</label>
@@ -278,7 +299,7 @@
 
       <div id="returnSectionBox" style="display:none;margin-top:8px;background:#fff7ed;border:2px solid #ea580c;border-radius:12px;padding:10px;color:#0f172a;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:12px;color:#c2410c;">↩️ Medicine Return / Credit Note</strong>
+          <strong style="font-size: 0.86rem;color:#c2410c;">↩️ Medicine Return / Credit Note</strong>
           <button type="button" class="mini-btn" style="background:#ea580c;" onclick="addReturnRow()">+ Add Return Item</button>
         </div>
         <div id="retList" style="margin-top:6px;"></div>
@@ -327,7 +348,7 @@
         <div class="sline" id="consultLine" style="display:none;color:var(--primary);"><span>Consultation:</span><span id="lConsult">₹0.00</span></div>
         <div class="sline" id="extraLine" style="display:none;color:#d97706;"><span id="lExtraLabel">Extra Charges:</span><span id="lExtra">₹0.00</span></div>
         <div class="sline" id="roundOffLine" style="display:none;color:#64748b;"><span>Round-Off:</span><span id="lRoundOff">₹0.00</span></div>
-        <div class="sline" style="font-weight:800;font-size:15px;color:var(--success);border-top:2px dashed var(--summary-border);padding-top:6px;margin-top:4px;">
+        <div class="sline" style="font-weight:800;font-size: 1.08rem;color:var(--success);border-top:2px dashed var(--summary-border);padding-top:6px;margin-top:4px;">
           <span>Grand Total:</span><span id="lGrd">₹0.00</span>
         </div>
         <button type="button" class="btn-sec" style="width:100%;margin-top:6px;" onclick="toggleRoundOff()">🎯 Round-Off Grand Total (1-Tap)</button>
@@ -342,8 +363,8 @@
     <!-- TAB 4: INVOICE MEDICINE RETURN -->
     <div id="vR" style="display:none;">
       <div class="scard" style="border-left-color:#ea580c;">
-        <div style="font-weight:800;font-size:14px;color:#c2410c;">↩️ Patient Medicine Return (By Invoice No)</div>
-        <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+        <div style="font-weight:800;font-size: 1rem;color:#c2410c;">↩️ Patient Medicine Return (By Invoice No)</div>
+        <div style="font-size: 0.79rem;color:var(--text-muted);margin-top:2px;">
           Invoice number daalein → medicine & return qty chunein → Master Stock mein wapas add hoga aur same-day Daily Sales/Stock sheet mein qty adjust ho jayegi (jaise 3 strips me se 1 wapas = 2 strips).
         </div>
       </div>
@@ -359,17 +380,17 @@
         <option value="">-- Select recent invoice --</option>
       </select>
 
-      <div id="retInvStatus" style="margin-top:8px;font-size:12px;font-weight:700;"></div>
+      <div id="retInvStatus" style="margin-top:8px;font-size: 0.86rem;font-weight:700;"></div>
 
       <div id="retInvoiceCard" style="display:none;margin-top:10px;">
         <div class="ibox" style="border-color:#ea580c;">
-          <div id="retInvHeader" style="font-size:12px;font-weight:700;line-height:1.5;"></div>
+          <div id="retInvHeader" style="font-size: 0.86rem;font-weight:700;line-height:1.5;"></div>
           <div id="retInvItemsList" style="margin-top:8px;"></div>
 
           <div class="sbox" style="margin-top:10px;">
             <div class="sline"><span>Return Medicine Value:</span><span id="retGrossAmt">₹0.00</span></div>
             <div class="sline" style="color:#ef4444;"><span id="retDiscLabel">Less Discount:</span><span id="retDiscAmt">-₹0.00</span></div>
-            <div class="sline" style="font-weight:800;font-size:14px;color:#c2410c;border-top:1.5px dashed var(--summary-border);padding-top:5px;">
+            <div class="sline" style="font-weight:800;font-size: 1rem;color:#c2410c;border-top:1.5px dashed var(--summary-border);padding-top:5px;">
               <span>Net Refund / Adjustment:</span><span id="retNetRefund">₹0.00</span>
             </div>
           </div>
@@ -409,7 +430,7 @@
           <input type="text" id="inPayDate" placeholder="e.g. 18 November 2026 at 9:03 PM">
           <label>💳 Transaction No. / UTR:</label>
           <input type="text" id="inTxnNo" placeholder="Enter UTR / Transaction No." oninput="updateNewStockTxnPreview()">
-          <div id="inTxnPreview" style="font-size:11px;font-weight:700;color:var(--primary);margin-top:4px;"></div>
+          <div id="inTxnPreview" style="font-size: 0.79rem;font-weight:700;color:var(--primary);margin-top:4px;"></div>
         </div>
 
         <div id="multiStockRows"></div>
@@ -424,7 +445,7 @@
         <select id="updMrDropdown" onchange="onUpdMrDropdownChange()">
           <option value="">-- All Unpaid MRs / Companies --</option>
         </select>
-        <div id="updMrSummaryBadge" style="font-size:11px;font-weight:800;color:var(--primary);margin-top:4px;"></div>
+        <div id="updMrSummaryBadge" style="font-size: 0.79rem;font-weight:800;color:var(--primary);margin-top:4px;"></div>
 
         <label>🧾 Select Unpaid Bill Number (Dropdown):</label>
         <select id="updUnpaidBillDropdown" onchange="onUpdBillDropdownChange()">
@@ -440,8 +461,8 @@
         <div id="updCard" style="display:none;margin-top:10px;background:var(--surface-box);border:2px solid var(--success);border-radius:12px;padding:10px;">
           <input type="hidden" id="updRowNumber">
           <input type="hidden" id="updBaseTxnPattern">
-          <div style="font-size:13px;font-weight:bold;color:var(--text-main);" id="updHead"></div>
-          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;font-weight:600;" id="updSub"></div>
+          <div style="font-size: 0.93rem;font-weight:bold;color:var(--text-main);" id="updHead"></div>
+          <div style="font-size: 0.79rem;color:var(--text-muted);margin-bottom:8px;font-weight:600;" id="updSub"></div>
 
           <label>💰 Bill Status:</label>
           <select id="updBillStatus" onchange="updateMergedTxnPreview()">
@@ -461,9 +482,9 @@
 
           <label>💳 New UTR / Transaction No. (Auto-Merge with Latest Paid):</label>
           <input type="text" id="updTxnNo" placeholder="Enter new UTR / Transaction No." oninput="updateMergedTxnPreview()">
-          <div id="updTxnMergedPreview" style="font-size:11px;font-weight:800;color:var(--primary);margin-top:4px;"></div>
+          <div id="updTxnMergedPreview" style="font-size: 0.79rem;font-weight:800;color:var(--primary);margin-top:4px;"></div>
 
-          <div id="updStockOutDatePreview" style="font-size:11px;font-weight:800;color:#c2410c;margin-top:4px;"></div>
+          <div id="updStockOutDatePreview" style="font-size: 0.79rem;font-weight:800;color:#c2410c;margin-top:4px;"></div>
 
           <button type="button" class="bsub btn-grn" id="bUpdateBill" onclick="doUpdateBill()">💾 Update Bill</button>
         </div>
@@ -472,7 +493,7 @@
       <div id="panelDues" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <h4 style="margin:4px 0;color:var(--danger);">⏳ Unpaid Supplier Bills (Dues)</h4>
-          <button type="button" onclick="loadUnpaidDues()" style="padding:4px 8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;">🔄 Refresh</button>
+          <button type="button" onclick="loadUnpaidDues()" style="padding:4px 8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size: 0.79rem;font-weight:bold;cursor:pointer;">🔄 Refresh</button>
         </div>
         <div id="mrDueSummaryBox" style="margin-top:6px;"></div>
         <div id="duesListArea" style="margin-top:8px;">
@@ -489,7 +510,7 @@
         <div id="medBillResults" style="margin-top:10px;"></div>
       </div>
 
-      <div id="stInMsg" style="margin-top:10px;text-align:center;font-weight:bold;font-size:13px;"></div>
+      <div id="stInMsg" style="margin-top:10px;text-align:center;font-weight:bold;font-size: 0.93rem;"></div>
     </div>
   </div>
 
@@ -498,9 +519,9 @@
     <div class="modal-card">
       <div class="bill-preview-header">
         <h3 style="margin:0;color:var(--primary);">🏥 MAHAJAN E.N.T. CLINIC</h3>
-        <p style="margin:2px 0;font-size:11px;color:#0d9488;font-weight:bold;">Receipt Preview</p>
+        <p style="margin:2px 0;font-size: 0.79rem;color:#0d9488;font-weight:bold;">Receipt Preview</p>
       </div>
-      <div id="previewBody" style="font-size:12px;"></div>
+      <div id="previewBody" style="font-size: 0.86rem;"></div>
       <div style="display:flex;gap:6px;margin-top:14px;">
         <button type="button" onclick="closeBillPreview()" style="flex:1;padding:10px;background:var(--surface-soft);color:var(--text-main);border:1px solid var(--border-color);border-radius:10px;font-weight:bold;cursor:pointer;">✏️ Edit</button>
         <button type="button" class="bsub btn-grn" id="bConfirmBill" onclick="confirmBillSubmit()" style="flex:1.2;margin:0;padding:10px;">✅ Confirm & Save PDF</button>
@@ -512,7 +533,7 @@
   <div class="modal-overlay" id="markPaidModal">
     <div class="modal-card">
       <h3 style="margin:0 0 8px 0;color:var(--success);">✅ 1-Tap Mark Supplier Bill Paid</h3>
-      <div id="markPaidInfo" style="font-size:12px;font-weight:700;margin-bottom:8px;"></div>
+      <div id="markPaidInfo" style="font-size: 0.86rem;font-weight:700;margin-bottom:8px;"></div>
       <input type="hidden" id="mpRowNumber">
       <input type="hidden" id="mpStockStatus">
       <label>📅 Payment Date:</label>
