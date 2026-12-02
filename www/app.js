@@ -1273,6 +1273,36 @@ function swTab(t) {
   if (t === "i" && document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
 }
 
+var compactModeEnabled = false;
+var fontScaleLevels = [
+  { label: "Normal", scale: "1" },
+  { label: "Large", scale: "1.08" },
+  { label: "XL", scale: "1.16" }
+];
+var fontScaleIdx = 0;
+
+function toggleCompactMode() {
+  compactModeEnabled = !compactModeEnabled;
+  document.body.classList.toggle("compact-mode", compactModeEnabled);
+  var btn = document.getElementById("btnCompactToggle");
+  if (btn) btn.textContent = "📐 Compact: " + (compactModeEnabled ? "ON" : "OFF");
+  try { localStorage.setItem("mahajan_compact_mode", compactModeEnabled ? "1" : "0"); } catch (e) {}
+}
+
+function cycleFontScale() {
+  fontScaleIdx = (fontScaleIdx + 1) % fontScaleLevels.length;
+  applyFontScale(fontScaleIdx);
+}
+
+function applyFontScale(idx) {
+  fontScaleIdx = idx % fontScaleLevels.length;
+  var lvl = fontScaleLevels[fontScaleIdx];
+  document.documentElement.style.fontSize = (14 * parseFloat(lvl.scale)) + "px";
+  var btn = document.getElementById("btnFontScaleToggle");
+  if (btn) btn.textContent = "🔤 Font: " + lvl.label;
+  try { localStorage.setItem("mahajan_font_scale_idx", String(fontScaleIdx)); } catch (e) {}
+}
+
 function swSub(m) {
   document.getElementById("panelNew").style.display = (m === "new" ? "block" : "none");
   document.getElementById("panelUpd").style.display = (m === "upd" ? "block" : "none");
@@ -1283,7 +1313,94 @@ function swSub(m) {
   document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
   document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
   document.getElementById("stInMsg").innerHTML = "";
+  if (m === "upd") populateUpdateBillDropdowns();
   if (m === "dues") loadUnpaidDues();
+}
+
+function onNewStockBillStatusChange() {
+  var st = document.getElementById("inBillStatus").value;
+  var box = document.getElementById("newStockPaidFields");
+  if (box) box.style.display = (st === "Paid") ? "block" : "none";
+  if (st === "Paid") updateNewStockTxnPreview();
+}
+
+function getLatestPaidTxnPatternForMr(mrName) {
+  var cleanMr = (mrName || "").trim();
+  try {
+    var map = JSON.parse(localStorage.getItem("mahajan_mr_paid_txn") || "{}");
+    if (cleanMr && map[cleanMr]) return map[cleanMr];
+    var keys = Object.keys(map);
+    if (cleanMr) {
+      for (var i = 0; i < keys.length; i++) {
+        if (keys[i].toLowerCase().indexOf(cleanMr.toLowerCase()) > -1 || cleanMr.toLowerCase().indexOf(keys[i].toLowerCase()) > -1) {
+          return map[keys[i]];
+        }
+      }
+    }
+  } catch (e) {}
+  return "";
+}
+
+function saveLatestPaidTxnPattern(mrName, fullTxnStr) {
+  if (!fullTxnStr) return;
+  try {
+    var map = JSON.parse(localStorage.getItem("mahajan_mr_paid_txn") || "{}");
+    var key = (mrName || "").trim() || "DEFAULT";
+    map[key] = fullTxnStr.trim();
+    map["LATEST_ANY"] = fullTxnStr.trim();
+    localStorage.setItem("mahajan_mr_paid_txn", JSON.stringify(map));
+  } catch (e) {}
+}
+
+function buildMergedTransactionNo(newUtr, mrName, basePattern) {
+  var utr = (newUtr || "").trim();
+  var mr = (mrName || "").trim();
+  var pat = (basePattern || "").trim();
+  if (!pat) {
+    try {
+      var map = JSON.parse(localStorage.getItem("mahajan_mr_paid_txn") || "{}");
+      pat = (mr && map[mr]) ? map[mr] : (map["LATEST_ANY"] || "");
+    } catch (e) {}
+  }
+
+  if (!utr) return pat || "";
+
+  if (pat) {
+    // Pattern typically: "PhonePe HUF, OLD_UTR, MR/Company"
+    var parts = pat.split(",");
+    if (parts.length >= 3) {
+      var prefix = parts[0].trim();
+      var suffix = parts.slice(2).join(",").trim();
+      return prefix + ", " + utr + ", " + suffix;
+    } else if (parts.length === 2) {
+      return parts[0].trim() + ", " + utr + (mr ? ", " + mr : "");
+    }
+  }
+  return "PhonePe HUF, " + utr + (mr ? ", " + mr : "");
+}
+
+function updateNewStockTxnPreview() {
+  var utr = (document.getElementById("inTxnNo") ? document.getElementById("inTxnNo").value : "").trim();
+  var firstMr = (document.querySelector("#multiStockRows .si-mr") ? document.querySelector("#multiStockRows .si-mr").value : "").trim();
+  var prevEl = document.getElementById("inTxnPreview");
+  if (!prevEl) return;
+  if (!utr) { prevEl.textContent = ""; return; }
+  prevEl.textContent = "Preview (Col K): " + buildMergedTransactionNo(utr, firstMr, "");
+}
+
+function checkDuplicateBillNo() {
+  var bNo = (document.getElementById("inBillNo").value || "").trim().toLowerCase();
+  var box = document.getElementById("dupBillAlertBox");
+  if (!box) return;
+  if (!bNo) { box.innerHTML = ""; return; }
+  try {
+    var seenBills = JSON.parse(localStorage.getItem("mahajan_seen_supplier_bills") || "[]");
+    if (seenBills.some(function(x) { return String(x).toLowerCase() === bNo; })) {
+      box.innerHTML = "<div class='alert-box alert-warn'>⚠️ Duplicate Bill Warning: Bill No. '" + document.getElementById("inBillNo").value.trim() + "' pehle bhi entry kiya ja chuka hai!</div>";
+      return;
+    }
+  } catch (e) {}
+  box.innerHTML = "";
 }
 
 function addMultiStockRow() {
@@ -1293,20 +1410,20 @@ function addMultiStockRow() {
   div.className = "ibox";
   div.id = "siRow_" + stockInRowCount;
   div.innerHTML = (stockInRowCount > 1 ? "<button type='button' class='bdel' onclick='delMultiStockRow(" + stockInRowCount + ")'>×</button>" : "") +
-    "<label style='margin-top:0;'>💊 Medicine Name:</label>" +
+    "<label style='margin-top:0;'>💊 Medicine Name (Col B):</label>" +
     "<select class='si-med' onchange='onStockInMedSelected(this)'><option value=''>-- Select medicine --</option></select>" +
+    "<label style='margin-top:6px;'>🏢 Company and MR (Col L — Auto-Fill + Editable, blank uses Sheet XLOOKUP):</label>" +
+    "<input type='text' class='si-mr' placeholder='Auto-filled if known or edit/type MR (Company)' oninput='updateNewStockTxnPreview()'>" +
     "<div class='g2' style='margin-top:4px;'>" +
-      "<div><label>📦 Qty (Integer):</label><input type='number' class='si-qty' placeholder='e.g. 10'></div>" +
-      "<div><label>🎁 Scheme:</label><input type='text' class='si-scheme' placeholder='e.g. 10+2'></div>" +
+      "<div><label>📦 Quantity Added (Col C):</label><input type='number' class='si-qty' placeholder='e.g. 12' oninput='recalcStockInRowMetrics(this)'></div>" +
+      "<div><label>🏷️ Batch No. (Col D):</label><input type='text' class='si-batch' placeholder='Batch no'></div>" +
     "</div>" +
     "<div class='g2' style='margin-top:4px;'>" +
-      "<div><label>🏷️ Batch No:</label><input type='text' class='si-batch' placeholder='Batch no'></div>" +
-      "<div><label>📅 Expiry Date:</label><input type='text' class='si-expiry' placeholder='MM/YYYY or YYYY-MM-DD'></div>" +
+      "<div><label>📅 Expiry (Col E — MM/YYYY):</label><input type='text' class='si-expiry' placeholder='MM/YYYY (e.g. 08/2028)'></div>" +
+      "<div><label>🏷️ MRP ₹/strip (Col M):</label><input type='number' step='0.01' class='si-mrp' placeholder='e.g. 180.00' oninput='recalcStockInRowMetrics(this)'></div>" +
     "</div>" +
-    "<div class='g2' style='margin-top:4px;'>" +
-      "<div><label>🏷️ MRP (₹):</label><input type='number' step='0.01' class='si-mrp' placeholder='e.g. 180.00'></div>" +
-      "<div><label>💵 Bill Amount (₹):</label><input type='number' step='0.01' class='si-amt' placeholder='e.g. 2455.40' oninput='checkRowPrevRate(this)'></div>" +
-    "</div>" +
+    "<div style='margin-top:4px;'><label>💵 Total Bill Amount ₹ incl. GST (Col I):</label><input type='number' step='0.01' class='si-amt' placeholder='e.g. 1440.00' oninput='recalcStockInRowMetrics(this)'></div>" +
+    "<div class='si-suggest-info' style='font-size:11px;font-weight:700;color:var(--primary);margin-top:4px;'></div>" +
     "<div class='si-rate-alert' style='font-size:11px;font-weight:800;margin-top:4px;'></div>";
   cont.appendChild(div);
   populateSingleStockInSelect(div.querySelector(".si-med"));
@@ -1338,56 +1455,108 @@ function refreshStockInMedicineSelects() {
 
 function onStockInMedSelected(sel) {
   var row = sel.closest(".ibox");
-  var medObj = mData.find(function(x) { return x.name === sel.value; });
-  if (medObj && row) {
-    var mrpInp = row.querySelector(".si-mrp");
-    if (mrpInp && !mrpInp.value) {
-      var cleanMrp = String(medObj.mrp || medObj.price || "").replace(/[^0-9.]/g, "");
-      if (cleanMrp) mrpInp.value = cleanMrp;
+  var medName = sel.value;
+  var medObj = mData.find(function(x) { return x.name === medName; });
+  if (!row) return;
+
+  var mrInp = row.querySelector(".si-mr");
+  var batchInp = row.querySelector(".si-batch");
+  var expInp = row.querySelector(".si-expiry");
+  var mrpInp = row.querySelector(".si-mrp");
+  var sugEl = row.querySelector(".si-suggest-info");
+
+  var histMeta = {};
+  try { histMeta = JSON.parse(localStorage.getItem("mahajan_stock_med_meta") || "{}"); } catch (e) {}
+  var prevMeta = histMeta[medName] || {};
+
+  // Auto-fill MR & Company if known, while staying editable (or blank if not known so XLOOKUP can work)
+  var autoMr = prevMeta.mrCompany || (medObj ? (medObj.mrCompany || medObj.company || "") : "");
+  if (mrInp && autoMr && !mrInp.value.trim()) {
+    mrInp.value = autoMr;
+  }
+
+  // Batch + Expiry auto-suggest (editable)
+  var sugBatch = prevMeta.batch || (medObj ? (medObj.batch || "") : "");
+  var sugExp = prevMeta.expiry || (medObj ? (medObj.expiry || "") : "");
+  if (batchInp && sugBatch && !batchInp.value.trim()) batchInp.value = sugBatch;
+  if (expInp && sugExp && !expInp.value.trim()) expInp.value = sugExp;
+
+  if (mrpInp && !mrpInp.value.trim()) {
+    var cleanMrp = String(prevMeta.mrp || (medObj ? (medObj.mrp || medObj.price || "") : "")).replace(/[^0-9.]/g, "");
+    if (cleanMrp) mrpInp.value = cleanMrp;
+  }
+
+  if (sugEl) {
+    if (sugBatch || sugExp) {
+      sugEl.textContent = "💡 Prev Batch/Exp Suggestion: Batch " + (sugBatch || "-") + " | Exp " + (sugExp || "-");
+    } else {
+      sugEl.textContent = "";
     }
   }
-  checkPreviousRateAlert(sel.value);
+
+  recalcStockInRowMetrics(sel);
+  updateNewStockTxnPreview();
 }
 
-function checkRowPrevRate(amtInp) {
-  var row = amtInp.closest(".ibox");
+function recalcStockInRowMetrics(el) {
+  var row = el.closest(".ibox");
   if (!row) return;
   var medName = row.querySelector(".si-med").value;
   var qty = parseFloat(row.querySelector(".si-qty").value || 0);
-  var amt = parseFloat(amtInp.value || 0);
+  var mrp = parseFloat(row.querySelector(".si-mrp").value || 0);
+  var amt = parseFloat(row.querySelector(".si-amt").value || 0);
   var alertEl = row.querySelector(".si-rate-alert");
   if (!alertEl) return;
-  alertEl.innerHTML = "";
-  if (!medName || qty <= 0 || amt <= 0) return;
 
-  var newUnitRate = amt / qty;
+  var lines = [];
+  var effectiveRate = 0;
+
+  if (qty > 0 && amt > 0) {
+    effectiveRate = amt / qty;
+    var rateLine = "💵 Effective Rate: ₹" + effectiveRate.toFixed(2) + "/unit";
+    if (mrp > 0) {
+      var totalMrp = qty * mrp;
+      var discRs = totalMrp - amt;
+      var discPct = (discRs / totalMrp) * 100;
+      rateLine += " | 🏷️ Supplier Discount: " + discPct.toFixed(1) + "% (₹" + discRs.toFixed(2) + ")";
+    }
+    lines.push(rateLine);
+  }
+
+  var prevRate = 0;
   try {
     var hist = JSON.parse(localStorage.getItem("mahajan_stock_rates") || "{}");
-    var prevRate = hist[medName];
-    if (prevRate && newUnitRate > prevRate * 1.01) {
-      alertEl.innerHTML = "<span style='color:#dc2626;'>🔴 Previous Purchase Rate Alert: Pichli baar ₹" + prevRate.toFixed(2) + "/unit tha, ab ₹" + newUnitRate.toFixed(2) + "/unit!</span>";
-    }
+    if (medName && hist[medName]) prevRate = parseFloat(hist[medName]) || 0;
   } catch (e) {}
+
+  if (medName && effectiveRate > 0 && prevRate > 0) {
+    var diff = effectiveRate - prevRate;
+    if (diff > 0.01) {
+      lines.push("<span style='color:#dc2626;'>🔴 Pichle bill se MEHANGA hai! Prev: ₹" + prevRate.toFixed(2) + " → Now: ₹" + effectiveRate.toFixed(2) + " (+₹" + diff.toFixed(2) + "/unit)</span>");
+    } else if (diff < -0.01) {
+      lines.push("<span style='color:#16a34a;'>🟢 Pichle bill se SASTA hai! Prev: ₹" + prevRate.toFixed(2) + " → Now: ₹" + effectiveRate.toFixed(2) + " (-₹" + Math.abs(diff).toFixed(2) + "/unit)</span>");
+    } else {
+      lines.push("<span style='color:var(--text-muted);'>⚪ Pichle bill ke barabar rate (₹" + effectiveRate.toFixed(2) + "/unit)</span>");
+    }
+  } else if (medName && effectiveRate > 0 && !prevRate) {
+    lines.push("<span style='color:#2563eb;'>🆕 Pehli baar / Nayi entry — Rate ₹" + effectiveRate.toFixed(2) + "/unit</span>");
+  }
+
+  alertEl.innerHTML = lines.join("<br>");
 }
 
-function checkPreviousRateAlert(medName) {
-  var box = document.getElementById("prevRateAlertBox");
-  if (!box) return;
-  if (!medName) { box.innerHTML = ""; return; }
-  try {
-    var hist = JSON.parse(localStorage.getItem("mahajan_stock_rates") || "{}");
-    if (hist[medName]) {
-      box.innerHTML = "<div class='alert-box alert-info'>ℹ️ Last recorded purchase rate for <b>" + medName + "</b>: ₹" + parseFloat(hist[medName]).toFixed(2) + "/unit</div>";
-    } else {
-      box.innerHTML = "";
-    }
-  } catch (e) { box.innerHTML = ""; }
+function isValidMmYyyy(expStr) {
+  if (!expStr) return true; // optional blank allowed
+  return /^(0[1-9]|1[0-2])\/\d{4}$/.test(expStr.trim());
 }
 
 function doStockIn() {
-  var billNo = document.getElementById("inBillNo").value.trim() || "-";
-  var comp = document.getElementById("inCompanyMr").value.trim() || "-";
+  var billNo = document.getElementById("inBillNo").value.trim();
   var dVal = document.getElementById("inDate").value;
+  var billStatus = document.getElementById("inBillStatus").value || "Unpaid";
+  var payDate = (billStatus === "Paid") ? (document.getElementById("inPayDate").value || "") : "";
+  var rawUtr = (billStatus === "Paid") ? (document.getElementById("inTxnNo").value || "") : "";
+
   var rows = document.querySelectorAll("#multiStockRows .ibox");
   var entries = [];
 
@@ -1396,28 +1565,38 @@ function doStockIn() {
     var med = r.querySelector(".si-med").value;
     var qtyInput = r.querySelector(".si-qty").value.trim();
     if (!med || !qtyInput) continue;
+
     if (parseFloat(qtyInput) % 1 !== 0 || parseInt(qtyInput, 10) <= 0) {
-      alert("⚠️ Please enter a valid positive whole integer for quantity!");
+      alert("⚠️ Please enter a valid positive whole integer for Quantity Added!");
       return;
     }
     var qty = parseInt(qtyInput, 10);
-    var scheme = r.querySelector(".si-scheme").value.trim();
-    var batch = r.querySelector(".si-batch").value.trim() || "No Batch";
-    var expiry = r.querySelector(".si-expiry").value.trim() || "-";
-    var mrp = r.querySelector(".si-mrp").value.trim() || "-";
+    var mrCompany = r.querySelector(".si-mr").value.trim(); // "" if left blank so Sheet XLOOKUP can run
+    var batch = r.querySelector(".si-batch").value.trim();
+    var expiry = r.querySelector(".si-expiry").value.trim();
+    if (expiry && !isValidMmYyyy(expiry)) {
+      alert("⚠️ Expiry Date MM/YYYY format mein daalein (jaise 08/2028)!");
+      return;
+    }
+    var mrp = r.querySelector(".si-mrp").value.trim();
     var amt = parseFloat(r.querySelector(".si-amt").value || 0) || 0;
+    var txnFinal = (billStatus === "Paid") ? buildMergedTransactionNo(rawUtr, mrCompany, "") : "";
 
     entries.push({
       date: dVal,
       medName: med,
       qty: qty,
-      scheme: scheme,
       batch: batch,
       expiry: expiry,
-      mrp: mrp,
       billNo: billNo,
+      billStatus: billStatus,
+      stockStatus: "",
       amount: amt,
-      companyAndMr: comp
+      payDate: payDate,
+      txnNo: txnFinal,
+      companyAndMr: mrCompany,
+      mrp: mrp,
+      stockOutDate: ""
     });
   }
 
@@ -1427,21 +1606,41 @@ function doStockIn() {
   btn.disabled = true; btn.textContent = "⏳ Saving...";
   document.getElementById("stInMsg").innerHTML = "";
 
-  // Save latest purchase unit rates locally for future high-rate alerts
   try {
-    var hist = JSON.parse(localStorage.getItem("mahajan_stock_rates") || "{}");
+    var histRates = JSON.parse(localStorage.getItem("mahajan_stock_rates") || "{}");
+    var histMeta = JSON.parse(localStorage.getItem("mahajan_stock_med_meta") || "{}");
+    var seenBills = JSON.parse(localStorage.getItem("mahajan_seen_supplier_bills") || "[]");
+    if (billNo && !seenBills.some(function(x) { return String(x).toLowerCase() === billNo.toLowerCase(); })) {
+      seenBills.unshift(billNo);
+      localStorage.setItem("mahajan_seen_supplier_bills", JSON.stringify(seenBills.slice(0, 200)));
+    }
     entries.forEach(function(en) {
-      if (en.qty > 0 && en.amount > 0) hist[en.medName] = en.amount / en.qty;
+      if (en.qty > 0 && en.amount > 0) histRates[en.medName] = en.amount / en.qty;
+      histMeta[en.medName] = {
+        mrCompany: en.companyAndMr || (histMeta[en.medName] && histMeta[en.medName].mrCompany) || "",
+        batch: en.batch || (histMeta[en.medName] && histMeta[en.medName].batch) || "",
+        expiry: en.expiry || (histMeta[en.medName] && histMeta[en.medName].expiry) || "",
+        mrp: en.mrp || (histMeta[en.medName] && histMeta[en.medName].mrp) || ""
+      };
+      if (billStatus === "Paid" && en.txnNo) {
+        saveLatestPaidTxnPattern(en.companyAndMr, en.txnNo);
+      }
     });
-    localStorage.setItem("mahajan_stock_rates", JSON.stringify(hist));
+    localStorage.setItem("mahajan_stock_rates", JSON.stringify(histRates));
+    localStorage.setItem("mahajan_stock_med_meta", JSON.stringify(histMeta));
   } catch (e) {}
 
   Promise.all(entries.map(function(payload) { return callApi("saveStockInEntry", payload); }))
-    .then(function(results) {
+    .then(function() {
       btn.disabled = false; btn.textContent = "💾 Save Stock In";
-      document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>✓ " + entries.length + " Stock-In item(s) saved!</span>";
+      document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>✓ " + entries.length + " separate Stock-In row(s) saved!</span>";
       document.getElementById("inBillNo").value = "";
-      document.getElementById("inCompanyMr").value = "";
+      document.getElementById("dupBillAlertBox").innerHTML = "";
+      document.getElementById("inBillStatus").value = "Unpaid";
+      onNewStockBillStatusChange();
+      if (document.getElementById("inPayDate")) document.getElementById("inPayDate").value = "";
+      if (document.getElementById("inTxnNo")) document.getElementById("inTxnNo").value = "";
+      if (document.getElementById("inTxnPreview")) document.getElementById("inTxnPreview").textContent = "";
       document.getElementById("prevRateAlertBox").innerHTML = "";
       document.getElementById("multiStockRows").innerHTML = "";
       stockInRowCount = 0;
@@ -1452,6 +1651,104 @@ function doStockIn() {
       btn.disabled = false; btn.textContent = "💾 Save Stock In";
       document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
     });
+}
+
+function populateUpdateBillDropdowns() {
+  var mrSel = document.getElementById("updMrDropdown");
+  var billSel = document.getElementById("updUnpaidBillDropdown");
+  if (!mrSel || !billSel) return;
+
+  var list = unpaidBillsCache || [];
+  var mrSet = {};
+  list.forEach(function(it) {
+    var mr = (it.mrCompany || "").trim();
+    if (mr) mrSet[mr] = true;
+  });
+
+  var curMr = mrSel.value;
+  mrSel.innerHTML = "<option value=''>-- All Unpaid MRs / Companies (" + Object.keys(mrSet).length + ") --</option>";
+  Object.keys(mrSet).sort().forEach(function(mrName) {
+    var opt = document.createElement("option");
+    opt.value = mrName;
+    opt.textContent = mrName;
+    mrSel.appendChild(opt);
+  });
+  if (curMr && mrSet[curMr]) mrSel.value = curMr;
+
+  filterUnpaidBillsBySelectedMr();
+}
+
+function onUpdMrDropdownChange() {
+  filterUnpaidBillsBySelectedMr();
+}
+
+function filterUnpaidBillsBySelectedMr() {
+  var mrSel = document.getElementById("updMrDropdown");
+  var billSel = document.getElementById("updUnpaidBillDropdown");
+  var sumEl = document.getElementById("updMrSummaryBadge");
+  if (!billSel) return;
+
+  var selectedMr = mrSel ? mrSel.value : "";
+  var filtered = (unpaidBillsCache || []).filter(function(it) {
+    if (!selectedMr) return true;
+    return String(it.mrCompany || "").trim() === selectedMr;
+  });
+
+  if (sumEl) {
+    if (selectedMr) {
+      var totalDue = filtered.reduce(function(acc, x) { return acc + (parseFloat(x.amount || 0) || 0); }, 0);
+      sumEl.textContent = "MR Total Due: ₹" + totalDue.toFixed(2) + " (" + filtered.length + " unpaid bill(s))";
+    } else {
+      sumEl.textContent = "";
+    }
+  }
+
+  billSel.innerHTML = "<option value=''>-- Select unpaid bill (" + filtered.length + ") --</option>";
+  filtered.forEach(function(it) {
+    var opt = document.createElement("option");
+    opt.value = it.billNo || "";
+    opt.textContent = (it.billNo || "-") + " | " + (it.medName || "") + " | ₹" + parseFloat(it.amount || 0).toFixed(2);
+    billSel.appendChild(opt);
+  });
+}
+
+function onUpdBillDropdownChange() {
+  var billSel = document.getElementById("updUnpaidBillDropdown");
+  if (!billSel || !billSel.value) return;
+  document.getElementById("srchBillNo").value = billSel.value;
+  searchBill(billSel.value);
+}
+
+function onUpdStockStatusChange() {
+  var st = document.getElementById("updStockStatus").value;
+  var prev = document.getElementById("updStockOutDatePreview");
+  if (!prev) return;
+  if (st === "Sold Out") {
+    var now = new Date();
+    var dd = String(now.getDate()).padStart(2, "0");
+    var mm = String(now.getMonth() + 1).padStart(2, "0");
+    var yyyy = now.getFullYear();
+    prev.textContent = "📅 Stock Out Date (Col W) will be set to: " + dd + "/" + mm + "/" + yyyy;
+  } else {
+    prev.textContent = "";
+  }
+}
+
+function updateMergedTxnPreview() {
+  var billSt = document.getElementById("updBillStatus").value;
+  var utr = (document.getElementById("updTxnNo").value || "").trim();
+  var basePat = document.getElementById("updBaseTxnPattern").value || "";
+  var mrText = document.getElementById("updSub").textContent || "";
+  var mrPart = mrText.split("|")[0].replace("🏢", "").trim();
+  var prevEl = document.getElementById("updTxnMergedPreview");
+  if (!prevEl) return;
+
+  if (billSt !== "Paid") {
+    prevEl.textContent = "Bill Status is Unpaid → Col J & Col K will remain blank.";
+    return;
+  }
+  var merged = buildMergedTransactionNo(utr, mrPart, basePat);
+  prevEl.textContent = "Final Transaction No. (Col K): " + (merged || (basePat || "Enter UTR to merge"));
 }
 
 function searchBill(billNoArg) {
@@ -1470,11 +1767,16 @@ function searchBill(billNoArg) {
       document.getElementById("stInMsg").innerHTML = "";
       document.getElementById("updRowNumber").value = res.rowNumber;
       document.getElementById("updHead").textContent = "📄 Bill " + res.billNo + " | 💊 " + res.medName + " (Qty: " + res.qty + ")";
-      document.getElementById("updSub").textContent = "🏢 " + res.mrCompany + " | 💵 ₹" + res.amount;
+      document.getElementById("updSub").textContent = "🏢 " + (res.mrCompany || "") + " | 💵 ₹" + res.amount;
       document.getElementById("updBillStatus").value = res.billStatus || "Unpaid";
-      document.getElementById("updStockStatus").value = res.stockStatus || "In Stock";
+      document.getElementById("updStockStatus").value = res.stockStatus || "";
       document.getElementById("updPayDate").value = res.payDate || "";
-      document.getElementById("updTxnNo").value = res.txnNo || "";
+
+      var pat = getLatestPaidTxnPatternForMr(res.mrCompany || "");
+      document.getElementById("updBaseTxnPattern").value = pat;
+      document.getElementById("updTxnNo").value = "";
+      onUpdStockStatusChange();
+      updateMergedTxnPreview();
       document.getElementById("updCard").style.display = "block";
     })
     .catch(function(err) {
@@ -1488,25 +1790,47 @@ function doUpdateBill() {
   var btn = document.getElementById("bUpdateBill");
   btn.disabled = true; btn.textContent = "⏳ Updating...";
 
+  var billStatus = document.getElementById("updBillStatus").value;
+  var stockStatus = document.getElementById("updStockStatus").value;
+  var payDate = (billStatus === "Paid") ? document.getElementById("updPayDate").value.trim() : "";
+  var rawUtr = document.getElementById("updTxnNo").value.trim();
+  var basePat = document.getElementById("updBaseTxnPattern").value || "";
+  var mrText = document.getElementById("updSub").textContent || "";
+  var mrPart = mrText.split("|")[0].replace("🏢", "").trim();
+
+  var finalTxn = "";
+  if (billStatus === "Paid") {
+    finalTxn = rawUtr ? buildMergedTransactionNo(rawUtr, mrPart, basePat) : (document.getElementById("updTxnNo").value.trim() || basePat);
+    if (finalTxn) saveLatestPaidTxnPattern(mrPart, finalTxn);
+  }
+
+  var stockOutDate = "";
+  if (stockStatus === "Sold Out") {
+    var now = new Date();
+    stockOutDate = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0") + "/" + now.getFullYear();
+  }
+
   callApi("updateStockInBill", {
     rowNumber: rowNo,
-    billStatus: document.getElementById("updBillStatus").value,
-    stockStatus: document.getElementById("updStockStatus").value,
-    payDate: document.getElementById("updPayDate").value.trim(),
-    txnNo: document.getElementById("updTxnNo").value.trim()
+    billStatus: billStatus,
+    stockStatus: stockStatus,
+    payDate: payDate,
+    txnNo: finalTxn,
+    stockOutDate: stockOutDate
   })
   .then(function(msg) {
     btn.disabled = false; btn.textContent = "💾 Update Bill";
     document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + msg + "</span>";
     document.getElementById("updCard").style.display = "none";
     document.getElementById("srchBillNo").value = "";
-    if (document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
+    loadUnpaidDues();
   })
   .catch(function(err) {
     btn.disabled = false; btn.textContent = "💾 Update Bill";
     document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
   });
 }
+
 
 function loadUnpaidDues() {
   var area = document.getElementById("duesListArea");
@@ -1518,6 +1842,7 @@ function loadUnpaidDues() {
   callApi("fetchUnpaidBills", null)
     .then(function(list) {
       unpaidBillsCache = list || [];
+      populateUpdateBillDropdowns();
       if (!list || !list.length) {
         area.innerHTML = "<p style='text-align:center;color:#16a34a;font-weight:bold;'>🎉 All supplier bills are paid!</p>";
         return;
@@ -1638,6 +1963,9 @@ window.onload = function() {
   try {
     var savedTheme = localStorage.getItem("mahajan_theme") || "default-light";
     applyTheme(savedTheme);
+    if (localStorage.getItem("mahajan_compact_mode") === "1") toggleCompactMode();
+    var savedScale = parseInt(localStorage.getItem("mahajan_font_scale_idx") || "0", 10) || 0;
+    if (savedScale > 0) applyFontScale(savedScale);
   } catch (e) {}
 
   updateOnlineStatus();
@@ -1756,7 +2084,8 @@ function renderInvoiceReturnItems(inv) {
     h += "<label style='display:flex;align-items:center;gap:6px;margin:0;font-size:13px;cursor:pointer;'>";
     h += "<input type='checkbox' class='ri-chk' style='width:auto;margin:0;' onchange='recalcInvoiceReturn()'> <span>" + it.name + "</span>";
     h += "</label>";
-    h += "<span style='font-size:11px;color:var(--text-muted);font-weight:700;'>Sold: " + (it.qtyStr || (soldStrips + " Strip")) + "</span>";
+    var soldDisplay = it.qtyStr || (soldStrips + (soldStrips === 1 ? " Strip (Pura Patta)" : " Strips (Pure Patte)"));
+    h += "<span style='font-size:11px;color:var(--text-muted);font-weight:700;'>Sold: " + soldDisplay + "</span>";
     h += "</div>";
     h += "<div style='font-size:11px;color:var(--primary);margin-top:2px;'>🏷️ Batch: " + (it.batch || "-") + " | Paid Amt: ₹" + parseFloat(it.amount || 0).toFixed(2) + "</div>";
 
@@ -1840,8 +2169,9 @@ function submitInvoiceReturn() {
     var netVal = Math.max(0, grossVal * (1 - discPct / 100));
 
     var remQtyParts = [];
-    if (remStrips > 0) remQtyParts.push(remStrips + (remStrips === 1 ? " Strip" : " Strips"));
+    if (remStrips > 0) remQtyParts.push(remStrips + (remStrips === 1 ? " Strip (Pura Patta)" : " Strips (Pure Patte)"));
     if (remTabs > 0) remQtyParts.push(remTabs + (remTabs === 1 ? " Tab" : " Tabs"));
+    if (!remQtyParts.length) remQtyParts.push("0 (Pura Patta Wapas)");
 
     returnItems.push({
       name: it.name,

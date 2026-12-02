@@ -111,6 +111,12 @@
     .preview-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
     .preview-table th, .preview-table td { border-bottom: 1px solid var(--border-color); padding: 6px 2px; text-align: left; }
     .preview-table th { color: var(--text-muted); font-weight: 700; }
+
+    body.compact-mode .ibox, body.compact-mode .scard { padding: 7px 9px; margin-top: 5px; margin-bottom: 5px; }
+    body.compact-mode input, body.compact-mode select, body.compact-mode textarea { padding: 7px 9px; font-size: 13px; }
+    body.compact-mode label { margin-top: 5px; font-size: 11px; }
+    body.compact-mode .bsub { padding: 10px; font-size: 14px; }
+
     .alert-box { padding: 8px 10px; border-radius: 9px; font-size: 12px; font-weight: 700; margin-top: 8px; }
     .alert-warn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
     .alert-err { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
@@ -122,7 +128,7 @@
     <div class="app-header">
       <h2>🏥 MAHAJAN E.N.T. CLINIC</h2>
       <p>Smart Mobile Stock & Billing Portal</p>
-      <div class="theme-bar">
+      <div class="theme-bar" style="flex-wrap:wrap;">
         <select id="themeSel" onchange="applyTheme(this.value)">
           <optgroup label="☀️ Light Themes (10)">
             <option value="default-light">01. Classic Blue (Light)</option>
@@ -150,6 +156,8 @@
           </optgroup>
         </select>
         <button type="button" class="btn-sec" style="padding:5px 8px;font-size:11px;" onclick="pullRefreshCurrentTab()">⬇️ Refresh</button>
+        <button type="button" class="btn-sec" id="btnCompactToggle" style="padding:5px 8px;font-size:11px;" onclick="toggleCompactMode()">📐 Compact: OFF</button>
+        <button type="button" class="btn-sec" id="btnFontScaleToggle" style="padding:5px 8px;font-size:11px;" onclick="cycleFontScale()">🔤 Font: Normal</button>
       </div>
     </div>
 
@@ -382,32 +390,81 @@
 
       <div id="panelNew">
         <div class="g2">
-          <div><label>📅 Date:</label><input type="date" id="inDate"></div>
-          <div><label>📄 Supplier Bill No:</label><input type="text" id="inBillNo" placeholder="Bill number"></div>
+          <div><label>📅 Date (YYYY-MM-DD):</label><input type="date" id="inDate"></div>
+          <div>
+            <label>📄 Supplier / Bill No.:</label>
+            <input type="text" id="inBillNo" placeholder="Bill number" oninput="checkDuplicateBillNo()">
+          </div>
         </div>
-        <label>🏢 MR & Company:</label><input type="text" id="inCompanyMr" placeholder="e.g. Pradeep (Sun Pharma)">
+        <div id="dupBillAlertBox"></div>
+
+        <label>💰 Bill Status:</label>
+        <select id="inBillStatus" onchange="onNewStockBillStatusChange()">
+          <option value="Unpaid" selected>Unpaid</option>
+          <option value="Paid">Paid</option>
+        </select>
+
+        <div id="newStockPaidFields" style="display:none;margin-top:6px;background:var(--surface-box);border:1.5px solid var(--success);border-radius:10px;padding:8px;">
+          <label style="margin-top:0;">📅 Payment Date (Manual Paste):</label>
+          <input type="text" id="inPayDate" placeholder="e.g. 18 November 2026 at 9:03 PM">
+          <label>💳 Transaction No. / UTR:</label>
+          <input type="text" id="inTxnNo" placeholder="Enter UTR / Transaction No." oninput="updateNewStockTxnPreview()">
+          <div id="inTxnPreview" style="font-size:11px;font-weight:700;color:var(--primary);margin-top:4px;"></div>
+        </div>
 
         <div id="multiStockRows"></div>
-        <button type="button" class="btn-sec" style="width:100%;margin-top:8px;" onclick="addMultiStockRow()">+ Add Another Medicine to Same Invoice</button>
+        <button type="button" class="btn-sec" style="width:100%;margin-top:8px;" onclick="addMultiStockRow()">+ Add Another Medicine to Same Bill (Separate Row)</button>
 
         <div id="prevRateAlertBox"></div>
         <button type="button" class="bsub btn-grn" id="bSaveStock" onclick="doStockIn()">💾 Save Stock In</button>
       </div>
 
       <div id="panelUpd" style="display:none;">
-        <label>🔍 Enter Bill Number:</label>
+        <label>🏢 Filter by MR / Company (Dropdown):</label>
+        <select id="updMrDropdown" onchange="onUpdMrDropdownChange()">
+          <option value="">-- All Unpaid MRs / Companies --</option>
+        </select>
+        <div id="updMrSummaryBadge" style="font-size:11px;font-weight:800;color:var(--primary);margin-top:4px;"></div>
+
+        <label>🧾 Select Unpaid Bill Number (Dropdown):</label>
+        <select id="updUnpaidBillDropdown" onchange="onUpdBillDropdownChange()">
+          <option value="">-- Select unpaid bill number --</option>
+        </select>
+
+        <label style="margin-top:6px;">🔍 Or Type / Enter Bill Number:</label>
         <div style="display:flex;gap:6px;">
           <input type="text" id="srchBillNo" placeholder="e.g. A000280">
           <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;" onclick="searchBill()">Search</button>
         </div>
+
         <div id="updCard" style="display:none;margin-top:10px;background:var(--surface-box);border:2px solid var(--success);border-radius:12px;padding:10px;">
           <input type="hidden" id="updRowNumber">
+          <input type="hidden" id="updBaseTxnPattern">
           <div style="font-size:13px;font-weight:bold;color:var(--text-main);" id="updHead"></div>
           <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;font-weight:600;" id="updSub"></div>
-          <label>💰 Bill Status:</label><select id="updBillStatus"><option value="Paid">Paid</option><option value="Unpaid">Unpaid</option></select>
-          <label>📦 Stock Status:</label><select id="updStockStatus"><option value="In Stock">In Stock</option><option value="Low Stock">Low Stock</option><option value="Sold Out">Sold Out</option></select>
-          <label>📅 Payment Date:</label><input type="text" id="updPayDate" placeholder="04 September 2026">
-          <label>💳 Transaction No:</label><input type="text" id="updTxnNo" placeholder="UPI / UTR No">
+
+          <label>💰 Bill Status:</label>
+          <select id="updBillStatus" onchange="updateMergedTxnPreview()">
+            <option value="Paid">Paid</option>
+            <option value="Unpaid">Unpaid</option>
+          </select>
+
+          <label>📦 Stock Status (Col H):</label>
+          <select id="updStockStatus" onchange="onUpdStockStatusChange()">
+            <option value="">-- Keep Blank --</option>
+            <option value="In Stock">In Stock</option>
+            <option value="Sold Out">Sold Out</option>
+          </select>
+
+          <label>📅 Payment Date (Col J — Manual Paste):</label>
+          <input type="text" id="updPayDate" placeholder="Paste Payment Date (e.g. 18 November 2026 at 9:03 PM)">
+
+          <label>💳 New UTR / Transaction No. (Auto-Merge with Latest Paid):</label>
+          <input type="text" id="updTxnNo" placeholder="Enter new UTR / Transaction No." oninput="updateMergedTxnPreview()">
+          <div id="updTxnMergedPreview" style="font-size:11px;font-weight:800;color:var(--primary);margin-top:4px;"></div>
+
+          <div id="updStockOutDatePreview" style="font-size:11px;font-weight:800;color:#c2410c;margin-top:4px;"></div>
+
           <button type="button" class="bsub btn-grn" id="bUpdateBill" onclick="doUpdateBill()">💾 Update Bill</button>
         </div>
       </div>
