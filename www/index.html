@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Mahajan E.N.T. Clinic Portal</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
     :root {
       --primary: #2563eb;
@@ -355,6 +356,7 @@
       </div>
 
       <button type="button" class="bsub" id="bPreview" onclick="openBillPreview()">📄 Preview Bill</button>
+      <button type="button" class="bsub" style="background:linear-gradient(135deg,#0f766e 0%,#14b8a6 100%);" onclick="openPaymentQrModal()">📲 Show UPI Payment QR</button>
       <div id="stArea" style="margin-top:8px;text-align:center;"></div>
       <div id="billsLogBox" style="margin-top:14px;"></div>
     </div>
@@ -547,6 +549,27 @@
         <button type="button" onclick="closeMarkPaidModal()" style="flex:1;padding:10px;background:var(--surface-soft);color:var(--text-main);border:1px solid var(--border-color);border-radius:10px;font-weight:bold;cursor:pointer;">Cancel</button>
         <button type="button" class="bsub btn-grn" id="bConfirmMarkPaid" onclick="confirmMarkPaid()" style="flex:1.2;margin:0;padding:10px;">💾 Mark as Paid</button>
       </div>
+    </div>
+  </div>
+
+  <!-- UPI PAYMENT QR MODAL -->
+  <div class="modal-overlay" id="qrModal">
+    <div class="modal-card" style="text-align:center;">
+      <h3 style="margin:0 0 8px 0;color:var(--primary);">📲 Scan & Pay (UPI QR)</h3>
+      <div id="qrPatientInfo" style="font-size:0.86rem;font-weight:700;color:var(--text-muted);margin-bottom:8px;"></div>
+
+      <select id="qrAccountSel" onchange="renderDynamicUpiQr()" style="margin-bottom:8px;">
+        <option value="HUF">Dr. Gaurav Mahajan (HUF / PhonePe)</option>
+        <option value="Jasjyot Kaur">Dr. Jasjyot Kaur (Paytm / HDFC)</option>
+        <option value="Ajay">Ajay Gupta (Kotak811)</option>
+      </select>
+
+      <input type="number" id="qrAmountInput" step="0.01" placeholder="Amount (₹)" oninput="renderDynamicUpiQr()" style="margin-bottom:10px;text-align:center;font-weight:800;font-size:1.1rem;">
+
+      <div id="upiQrBox" style="display:flex;justify-content:center;align-items:center;padding:12px;background:#ffffff;border-radius:12px;margin:8px auto;width:fit-content;border:2px solid var(--border-color);"></div>
+      <div id="qrAccountDetails" style="font-size:0.9rem;font-weight:800;margin-top:6px;color:var(--text-main);"></div>
+
+      <button type="button" class="bsub" style="margin-top:12px;background:#64748b;" onclick="closePaymentQrModal()">✖ Close QR</button>
     </div>
   </div>
 

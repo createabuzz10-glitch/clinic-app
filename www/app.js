@@ -2456,3 +2456,92 @@ function updateLocalBillAfterReturn(retPayload) {
     renderTodayCounters();
   } catch (e) {}
 }
+
+
+// ==========================================
+// 10. DYNAMIC UPI PAYMENT QR CODE
+// ==========================================
+var UPI_ACCOUNTS = {
+  "HUF": {
+    name: "Dr. Gaurav Mahajan",
+    upi: "9350694938-3@axl"
+  },
+  "Jasjyot Kaur": {
+    name: "Dr. Jasjyot Kaur",
+    upi: "9654707843@pthdfc"
+  },
+  "Ajay": {
+    name: "Ajay Gupta",
+    upi: "7827160728@kotakbank"
+  }
+};
+
+function openPaymentQrModal() {
+  var payMode = document.getElementById("payModeSel").value;
+  var paidTo = document.getElementById("paidToSel").value;
+  var grandText = (document.getElementById("lGrd").textContent || "0").replace("₹", "").trim();
+  var grandVal = parseFloat(grandText) || 0;
+
+  var qrAmt = grandVal;
+  if (payMode === "Split") {
+    var onlinePart = parseFloat(document.getElementById("splitOnlineAmt").value) || 0;
+    if (onlinePart > 0) qrAmt = onlinePart;
+  }
+
+  var qrAccSel = document.getElementById("qrAccountSel");
+  if (paidTo && UPI_ACCOUNTS[paidTo]) {
+    qrAccSel.value = paidTo;
+  } else {
+    qrAccSel.value = "HUF";
+  }
+
+  var pName = (document.getElementById("pNm").value || "").trim();
+  var rNo = (document.getElementById("rNo").value || "").trim();
+  document.getElementById("qrPatientInfo").textContent =
+    (pName ? pName + " | " : "") + (rNo ? rNo : "Mahajan E.N.T. Clinic") +
+    (payMode === "Split" ? " (Online Split Part)" : "");
+
+  document.getElementById("qrAmountInput").value = qrAmt > 0 ? qrAmt.toFixed(2) : "";
+  document.getElementById("qrModal").style.display = "flex";
+  renderDynamicUpiQr();
+}
+
+function closePaymentQrModal() {
+  document.getElementById("qrModal").style.display = "none";
+}
+
+function renderDynamicUpiQr() {
+  var accKey = document.getElementById("qrAccountSel").value;
+  var account = UPI_ACCOUNTS[accKey] || UPI_ACCOUNTS["HUF"];
+  var amount = parseFloat(document.getElementById("qrAmountInput").value) || 0;
+  var qrBox = document.getElementById("upiQrBox");
+  var details = document.getElementById("qrAccountDetails");
+
+  qrBox.innerHTML = "";
+
+  if (typeof QRCode === "undefined") {
+    details.innerHTML = "<span style='color:#dc2626;'>QR library load nahi hui (internet check karein).</span>";
+    return;
+  }
+
+  if (amount <= 0) {
+    details.innerHTML = "<span style='color:#d97706;'>QR banane ke liye amount daalein.</span>";
+    return;
+  }
+
+  var rNo = (document.getElementById("rNo").value || "").trim();
+  var note = "Mahajan ENT Clinic" + (rNo ? " " + rNo : "");
+  var upiString = "upi://pay?pa=" + encodeURIComponent(account.upi) +
+    "&pn=" + encodeURIComponent(account.name) +
+    "&am=" + amount.toFixed(2) +
+    "&cu=INR&tn=" + encodeURIComponent(note);
+
+  new QRCode(qrBox, {
+    text: upiString,
+    width: 210,
+    height: 210,
+    correctLevel: QRCode.CorrectLevel.M
+  });
+
+  details.innerHTML = account.name + "<br><span style='color:#16a34a;font-size:1.15rem;'>₹" + amount.toFixed(2) + "</span><br><span style='font-size:0.78rem;color:var(--text-muted);'>" + account.upi + "</span>";
+}
