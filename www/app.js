@@ -1841,6 +1841,81 @@ function updateMergedTxnPreview() {
   prevEl.textContent = "Final Transaction No. (Col K): " + (merged || (basePat || "Enter UTR to merge"));
 }
 
+var activeBillMatchedRows = [];
+
+function getMatchedRowNumbersFromSelection() {
+  var checks = document.querySelectorAll(".upd-row-chk");
+  if (checks && checks.length) {
+    var picked = [];
+    checks.forEach(function(ch) {
+      if (ch.checked) {
+        var rn = parseInt(ch.getAttribute("data-row"), 10);
+        if (!isNaN(rn)) picked.push(rn);
+      }
+    });
+    return picked;
+  }
+  if (Array.isArray(activeBillMatchedRows) && activeBillMatchedRows.length) {
+    return activeBillMatchedRows.map(function(r) { return parseInt(r.rowNumber, 10); }).filter(function(n) { return !isNaN(n); });
+  }
+  var single = parseInt(document.getElementById("updRowNumber").value, 10);
+  return !isNaN(single) ? [single] : [];
+}
+
+function renderMatchedBillRowsList(res) {
+  var box = document.getElementById("updMatchedRowsBox");
+  if (!box) return;
+  var rows = (res && Array.isArray(res.rows) && res.rows.length) ? res.rows : [{
+    rowNumber: res.rowNumber,
+    billNo: res.billNo,
+    medName: res.medName,
+    qty: res.qty,
+    amount: res.amount,
+    mrCompany: res.mrCompany,
+    billStatus: res.billStatus,
+    stockStatus: res.stockStatus
+  }];
+  activeBillMatchedRows = rows;
+
+  var totalAmt = rows.reduce(function(sum, r) { return sum + (parseFloat(r.amount || 0) || 0); }, 0);
+  document.getElementById("updHead").textContent = "📄 Bill " + (res.billNo || "") + " (" + rows.length + " Medicine Row" + (rows.length > 1 ? "s" : "") + ")";
+  document.getElementById("updSub").textContent = "🏢 " + (res.mrCompany || "") + " | 💵 Total: ₹" + totalAmt.toFixed(2);
+
+  var h = "<div style='background:var(--card-bg);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;'>";
+  h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;font-size:0.79rem;font-weight:800;color:var(--primary);'>";
+  h += "<span>💊 Medicines in This Bill (" + rows.length + "):</span>";
+  h += "<label style='display:flex;align-items:center;gap:4px;margin:0;cursor:pointer;font-size:0.79rem;'><input type='checkbox' id='updSelectAllRows' checked style='width:auto;margin:0;' onchange='toggleAllMatchedBillRows(this.checked)'> Select All</label>";
+  h += "</div>";
+
+  rows.forEach(function(r, idx) {
+    var rn = r.rowNumber || "";
+    var stBadge = (r.billStatus || "Unpaid");
+    var isP = stBadge.toLowerCase() === "paid";
+    h += "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-top:" + (idx > 0 ? "1px dashed var(--border-color)" : "none") + ";font-size:0.82rem;'>";
+    h += "<label style='display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;font-weight:700;flex:1;'>";
+    h += "<input type='checkbox' class='upd-row-chk' data-row='" + rn + "' checked style='width:auto;margin:0;' onchange='syncSelectAllMatchedRows()'>";
+    h += "<span>" + (r.medName || "Medicine") + " <span style='color:var(--text-muted);font-weight:600;'>(Qty: " + (r.qty || "-") + ", Row #" + rn + ")</span></span>";
+    h += "</label>";
+    h += "<span style='font-weight:800;white-space:nowrap;color:" + (isP ? "#16a34a" : "#dc2626") + ";'>₹" + parseFloat(r.amount || 0).toFixed(2) + " • " + stBadge + "</span>";
+    h += "</div>";
+  });
+
+  h += "</div>";
+  box.innerHTML = h;
+}
+
+function toggleAllMatchedBillRows(checked) {
+  document.querySelectorAll(".upd-row-chk").forEach(function(ch) { ch.checked = !!checked; });
+}
+
+function syncSelectAllMatchedRows() {
+  var all = Array.from(document.querySelectorAll(".upd-row-chk"));
+  var allCh = document.getElementById("updSelectAllRows");
+  if (allCh && all.length) {
+    allCh.checked = all.every(function(c) { return c.checked; });
+  }
+}
+
 function searchBill(billNoArg) {
   var bNo = billNoArg || document.getElementById("srchBillNo").value.trim();
   if (!bNo) { alert("Please enter a bill number!"); return; }
@@ -1855,9 +1930,8 @@ function searchBill(billNoArg) {
         return;
       }
       document.getElementById("stInMsg").innerHTML = "";
-      document.getElementById("updRowNumber").value = res.rowNumber;
-      document.getElementById("updHead").textContent = "📄 Bill " + res.billNo + " | 💊 " + res.medName + " (Qty: " + res.qty + ")";
-      document.getElementById("updSub").textContent = "🏢 " + (res.mrCompany || "") + " | 💵 ₹" + res.amount;
+      document.getElementById("updRowNumber").value = res.rowNumber || "";
+      renderMatchedBillRowsList(res);
       document.getElementById("updBillStatus").value = res.billStatus || "Unpaid";
       document.getElementById("updStockStatus").value = res.stockStatus || "";
       document.getElementById("updPayDate").value = res.payDate || "";
@@ -1875,8 +1949,8 @@ function searchBill(billNoArg) {
 }
 
 function doUpdateBill() {
-  var rowNo = document.getElementById("updRowNumber").value;
-  if (!rowNo) { alert("No bill selected!"); return; }
+  var selectedRows = getMatchedRowNumbersFromSelection();
+  if (!selectedRows.length) { alert("No bill or medicine row selected!"); return; }
   var btn = document.getElementById("bUpdateBill");
   btn.disabled = true; btn.textContent = "⏳ Updating...";
 
@@ -1900,18 +1974,25 @@ function doUpdateBill() {
     stockOutDate = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0") + "/" + now.getFullYear();
   }
 
-  callApi("updateStockInBill", {
-    rowNumber: rowNo,
+  var billNoVal = (document.getElementById("srchBillNo").value || "").trim();
+  var updatePayload = {
+    rowNumber: selectedRows[0],
+    rowNumbers: selectedRows,
+    billNo: billNoVal,
     billStatus: billStatus,
     stockStatus: stockStatus,
     payDate: payDate,
     txnNo: finalTxn,
     stockOutDate: stockOutDate
-  })
+  };
+
+  callApi("updateStockInBill", updatePayload)
   .then(function(msg) {
     btn.disabled = false; btn.textContent = "💾 Update Bill";
-    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + msg + "</span>";
+    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + (msg || ("✓ " + selectedRows.length + " row(s) updated!")) + "</span>";
     document.getElementById("updCard").style.display = "none";
+    document.getElementById("updMatchedRowsBox").innerHTML = "";
+    activeBillMatchedRows = [];
     document.getElementById("srchBillNo").value = "";
     loadUnpaidDues();
   })
@@ -1920,7 +2001,6 @@ function doUpdateBill() {
     document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
   });
 }
-
 
 function loadUnpaidDues() {
   var area = document.getElementById("duesListArea");
