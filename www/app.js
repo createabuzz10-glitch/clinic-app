@@ -584,7 +584,7 @@ function aRow() {
     "<select class='sbatch' onchange='onBatchChange(" + rCount + "); saveDraftBill();'><option value=''>-- Auto FEFO --</option></select>" +
     "<div class='g3'>" +
       "<div><label>Strips:</label><select class='sstrip' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts.replace("<option value='0'>0</option>", "<option value='0'>0</option>") + "</select></div>" +
-      "<div><label>Extra Tabs:</label><select class='stab' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts + "</select></div>" +
+      "<div><label>Loose Tabs:</label><select class='stab' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts + "</select></div>" +
       "<div><label>Amount:</label><input type='text' class='ta' readonly style='background:var(--surface-soft);font-weight:bold;'></div>" +
     "</div>" +
     "<div id='bt_" + rCount + "' style='font-size: 0.79rem;color:var(--primary);font-weight:bold;margin-top:4px;'></div>" +
@@ -1003,12 +1003,13 @@ function openBillPreview() {
     var m = getSelectedMedObject(r);
 
     if (nm && (strips > 0 || extraTabs > 0) && a > 0) {
+      var isLooseOnly = (extraTabs > 0 && strips === 0);
       var qtyParts = [];
       if (strips > 0) qtyParts.push(strips + (strips === 1 ? " Strip" : " Strips"));
-      if (extraTabs > 0) qtyParts.push(extraTabs + (extraTabs === 1 ? " Tab" : " Tabs"));
+      if (extraTabs > 0) qtyParts.push(extraTabs + (extraTabs === 1 ? " Loose Tab" : " Loose Tabs"));
       var tabsPerStrip = (m && parseFloat(m.tabs) > 1) ? parseFloat(m.tabs) : 1;
       var stripRate = m ? (parseFloat(m.price || 0) || 0) : 0;
-      var totalRawQty = strips + (tabsPerStrip > 1 ? (extraTabs / tabsPerStrip) : extraTabs);
+      var totalRawQty = isLooseOnly ? extraTabs : (strips + (tabsPerStrip > 1 ? (extraTabs / tabsPerStrip) : extraTabs));
 
       its.push({
         name: nm,
@@ -1016,9 +1017,11 @@ function openBillPreview() {
         expiry: m ? (m.expiry || "-") : "-",
         qtyStr: qtyParts.join(" + "),
         rawQty: totalRawQty,
+        qty: totalRawQty,
         strips: strips,
         extraTabs: extraTabs,
-        unit: extraTabs > 0 && strips === 0 ? "Tablet" : "Strip",
+        looseTabs: extraTabs,
+        unit: isLooseOnly ? "Tablet" : "Strip",
         rate: stripRate,
         amount: a
       });
