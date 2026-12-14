@@ -1396,47 +1396,75 @@ function onNewStockBillStatusChange() {
 
 function getLatestPaidTxnPatternForMr(mrName) {
   var cleanMr = (mrName || "").trim();
+  if (!cleanMr) return "";
   try {
     var map = JSON.parse(localStorage.getItem("mahajan_mr_paid_txn") || "{}");
-    if (cleanMr && map[cleanMr]) return map[cleanMr];
+    if (map[cleanMr]) return map[cleanMr];
     var keys = Object.keys(map);
-    if (cleanMr) {
-      for (var i = 0; i < keys.length; i++) {
-        if (keys[i].toLowerCase().indexOf(cleanMr.toLowerCase()) > -1 || cleanMr.toLowerCase().indexOf(keys[i].toLowerCase()) > -1) {
-          return map[keys[i]];
-        }
+    var lowMr = cleanMr.toLowerCase();
+    for (var i = 0; i < keys.length; i++) {
+      if (keys[i] === "LATEST_ANY" || keys[i] === "DEFAULT") continue;
+      var lowK = keys[i].toLowerCase();
+      if (lowK === lowMr || lowK.indexOf(lowMr) > -1 || lowMr.indexOf(lowK) > -1) {
+        return map[keys[i]];
       }
     }
   } catch (e) {}
   return "";
 }
 
-function saveLatestPaidTxnPattern(mrName, fullTxnStr) {
+function getLatestPaidTxnPatternForMed(medName, mrName) {
+  var cleanMed = (medName || "").trim();
+  if (cleanMed) {
+    try {
+      var medMap = JSON.parse(localStorage.getItem("mahajan_med_paid_txn") || "{}");
+      if (medMap[cleanMed]) return medMap[cleanMed];
+      var lowMed = cleanMed.toLowerCase();
+      var mKeys = Object.keys(medMap);
+      for (var i = 0; i < mKeys.length; i++) {
+        if (mKeys[i].toLowerCase() === lowMed) return medMap[mKeys[i]];
+      }
+    } catch (e) {}
+  }
+  return getLatestPaidTxnPatternForMr(mrName);
+}
+
+function saveLatestPaidTxnPattern(mrName, fullTxnStr, medNames) {
   if (!fullTxnStr) return;
+  var cleanTxn = fullTxnStr.trim();
   try {
-    var map = JSON.parse(localStorage.getItem("mahajan_mr_paid_txn") || "{}");
-    var key = (mrName || "").trim() || "DEFAULT";
-    map[key] = fullTxnStr.trim();
-    map["LATEST_ANY"] = fullTxnStr.trim();
-    localStorage.setItem("mahajan_mr_paid_txn", JSON.stringify(map));
+    var mrKey = (mrName || "").trim();
+    if (mrKey) {
+      var map = JSON.parse(localStorage.getItem("mahajan_mr_paid_txn") || "{}");
+      delete map["LATEST_ANY"];
+      map[mrKey] = cleanTxn;
+      localStorage.setItem("mahajan_mr_paid_txn", JSON.stringify(map));
+    }
+  } catch (e) {}
+  try {
+    var meds = Array.isArray(medNames) ? medNames : (medNames ? [medNames] : []);
+    if (meds.length) {
+      var medMap = JSON.parse(localStorage.getItem("mahajan_med_paid_txn") || "{}");
+      meds.forEach(function(mn) {
+        var k = String(mn || "").trim();
+        if (k) medMap[k] = cleanTxn;
+      });
+      localStorage.setItem("mahajan_med_paid_txn", JSON.stringify(medMap));
+    }
   } catch (e) {}
 }
 
-function buildMergedTransactionNo(newUtr, mrName, basePattern) {
+function buildMergedTransactionNo(newUtr, mrName, basePattern, medName) {
   var utr = (newUtr || "").trim();
   var mr = (mrName || "").trim();
   var pat = (basePattern || "").trim();
   if (!pat) {
-    try {
-      var map = JSON.parse(localStorage.getItem("mahajan_mr_paid_txn") || "{}");
-      pat = (mr && map[mr]) ? map[mr] : (map["LATEST_ANY"] || "");
-    } catch (e) {}
+    pat = getLatestPaidTxnPatternForMed(medName, mr);
   }
-
-  if (!utr) return pat || "";
+  if (!utr) return "";
 
   if (pat) {
-    // Pattern typically: "PhonePe HUF, OLD_UTR, MR/Company"
+    // Keep exact prefix & suffix from the selected medicine's previous paid entry, replace only the UTR
     var parts = pat.split(",");
     if (parts.length >= 3) {
       var prefix = parts[0].trim();
@@ -1451,11 +1479,20 @@ function buildMergedTransactionNo(newUtr, mrName, basePattern) {
 
 function updateNewStockTxnPreview() {
   var utr = (document.getElementById("inTxnNo") ? document.getElementById("inTxnNo").value : "").trim();
+  var firstMed = (document.querySelector("#multiStockRows .si-med") ? document.querySelector("#multiStockRows .si-med").value : "").trim();
   var firstMr = (document.querySelector("#multiStockRows .si-mr") ? document.querySelector("#multiStockRows .si-mr").value : "").trim();
   var prevEl = document.getElementById("inTxnPreview");
   if (!prevEl) return;
-  if (!utr) { prevEl.textContent = ""; return; }
-  prevEl.textContent = "Preview (Col K): " + buildMergedTransactionNo(utr, firstMr, "");
+  if (!utr) {
+    var base = getLatestPaidTxnPatternForMed(firstMed, firstMr);
+    if (base) {
+      prevEl.textContent = "Prev Paid Pattern: " + buildMergedTransactionNo("[NEW UTR]", firstMr, base, firstMed);
+    } else {
+      prevEl.textContent = "";
+    }
+    return;
+  }
+  prevEl.textContent = "Preview (Col K): " + buildMergedTransactionNo(utr, firstMr, "", firstMed);
 }
 
 function checkDuplicateBillNo() {
@@ -1668,7 +1705,7 @@ function doStockIn() {
     }
     var mrp = r.querySelector(".si-mrp").value.trim();
     var amt = parseFloat(r.querySelector(".si-amt").value || 0) || 0;
-    var txnFinal = (billStatus === "Paid") ? buildMergedTransactionNo(rawUtr, mrCompany, "") : "";
+    var txnFinal = (billStatus === "Paid") ? buildMergedTransactionNo(rawUtr, mrCompany, "", med) : "";
 
     entries.push({
       date: dVal,
@@ -1711,7 +1748,7 @@ function doStockIn() {
         mrp: en.mrp || (histMeta[en.medName] && histMeta[en.medName].mrp) || ""
       };
       if (billStatus === "Paid" && en.txnNo) {
-        saveLatestPaidTxnPattern(en.companyAndMr, en.txnNo);
+        saveLatestPaidTxnPattern(en.companyAndMr, en.txnNo, en.medName);
       }
     });
     localStorage.setItem("mahajan_stock_rates", JSON.stringify(histRates));
@@ -1827,12 +1864,30 @@ function onUpdStockStatusChange() {
   }
 }
 
+function getPrimarySelectedBillMedName() {
+  var checks = document.querySelectorAll(".upd-row-chk");
+  if (checks && checks.length && Array.isArray(activeBillMatchedRows) && activeBillMatchedRows.length) {
+    for (var i = 0; i < checks.length; i++) {
+      if (checks[i].checked) {
+        var rn = parseInt(checks[i].getAttribute("data-row"), 10);
+        var match = activeBillMatchedRows.find(function(r) { return parseInt(r.rowNumber, 10) === rn; });
+        if (match && match.medName) return String(match.medName).trim();
+      }
+    }
+  }
+  if (Array.isArray(activeBillMatchedRows) && activeBillMatchedRows.length && activeBillMatchedRows[0].medName) {
+    return String(activeBillMatchedRows[0].medName).trim();
+  }
+  return "";
+}
+
 function updateMergedTxnPreview() {
   var billSt = document.getElementById("updBillStatus").value;
   var utr = (document.getElementById("updTxnNo").value || "").trim();
   var basePat = document.getElementById("updBaseTxnPattern").value || "";
   var mrText = document.getElementById("updSub").textContent || "";
   var mrPart = mrText.split("|")[0].replace("🏢", "").trim();
+  var primaryMed = getPrimarySelectedBillMedName();
   var prevEl = document.getElementById("updTxnMergedPreview");
   if (!prevEl) return;
 
@@ -1840,8 +1895,17 @@ function updateMergedTxnPreview() {
     prevEl.textContent = "Bill Status is Unpaid → Col J & Col K will remain blank.";
     return;
   }
-  var merged = buildMergedTransactionNo(utr, mrPart, basePat);
-  prevEl.textContent = "Final Transaction No. (Col K): " + (merged || (basePat || "Enter UTR to merge"));
+  if (utr) {
+    var merged = buildMergedTransactionNo(utr, mrPart, basePat, primaryMed);
+    prevEl.textContent = "Final Transaction No. (Col K): " + merged;
+  } else {
+    var effectivePat = basePat || getLatestPaidTxnPatternForMed(primaryMed, mrPart);
+    if (effectivePat) {
+      prevEl.textContent = "Prev Paid Pattern: " + buildMergedTransactionNo("[NEW UTR]", mrPart, effectivePat, primaryMed) + " (sirf naya UTR daalein)";
+    } else {
+      prevEl.textContent = "Pattern: PhonePe HUF, [NEW UTR]" + (mrPart ? ", " + mrPart : "") + " (naya UTR daalein)";
+    }
+  }
 }
 
 var activeBillMatchedRows = [];
@@ -1939,12 +2003,35 @@ function searchBill(billNoArg) {
       document.getElementById("updStockStatus").value = res.stockStatus || "";
       document.getElementById("updPayDate").value = res.payDate || "";
 
-      var pat = getLatestPaidTxnPatternForMr(res.mrCompany || "");
+      var primaryMed = getPrimarySelectedBillMedName() || (res.medName || "");
+      var sheetPrevTxn = String(res.prevPaidTxn || res.lastPaidTxn || res.previousPaidTxn || "").trim();
+      var pat = sheetPrevTxn || getLatestPaidTxnPatternForMed(primaryMed, res.mrCompany || "");
+      if (sheetPrevTxn) {
+        saveLatestPaidTxnPattern(res.mrCompany || "", sheetPrevTxn, primaryMed);
+      }
       document.getElementById("updBaseTxnPattern").value = pat;
       document.getElementById("updTxnNo").value = "";
       onUpdStockStatusChange();
       updateMergedTxnPreview();
       document.getElementById("updCard").style.display = "block";
+
+      // If backend findStockInBill didn't return prevPaidTxn yet, check sheet history for this medicine
+      if (!sheetPrevTxn && primaryMed) {
+        callApi("searchBillsByMedicine", primaryMed).then(function(histList) {
+          if (!Array.isArray(histList) || !histList.length) return;
+          for (var i = histList.length - 1; i >= 0; i--) {
+            var it = histList[i];
+            var st = String(it.billStatus || "").trim().toLowerCase();
+            var tStr = String(it.txnNo || it.transactionNo || it.paymentTxn || "").trim();
+            if (st === "paid" && tStr) {
+              document.getElementById("updBaseTxnPattern").value = tStr;
+              saveLatestPaidTxnPattern(res.mrCompany || "", tStr, primaryMed);
+              updateMergedTxnPreview();
+              break;
+            }
+          }
+        }).catch(function() {});
+      }
     })
     .catch(function(err) {
       document.getElementById("stInMsg").innerHTML = "<span style='color:red;'>Error: " + err.message + "</span>";
@@ -1965,10 +2052,20 @@ function doUpdateBill() {
   var mrText = document.getElementById("updSub").textContent || "";
   var mrPart = mrText.split("|")[0].replace("🏢", "").trim();
 
+  var selectedMedNames = [];
+  if (Array.isArray(activeBillMatchedRows) && activeBillMatchedRows.length) {
+    activeBillMatchedRows.forEach(function(r) {
+      if (selectedRows.indexOf(parseInt(r.rowNumber, 10)) > -1 && r.medName) {
+        selectedMedNames.push(String(r.medName).trim());
+      }
+    });
+  }
+  var primaryMed = selectedMedNames[0] || getPrimarySelectedBillMedName();
+
   var finalTxn = "";
   if (billStatus === "Paid") {
-    finalTxn = rawUtr ? buildMergedTransactionNo(rawUtr, mrPart, basePat) : (document.getElementById("updTxnNo").value.trim() || basePat);
-    if (finalTxn) saveLatestPaidTxnPattern(mrPart, finalTxn);
+    finalTxn = rawUtr ? buildMergedTransactionNo(rawUtr, mrPart, basePat, primaryMed) : "";
+    if (finalTxn) saveLatestPaidTxnPattern(mrPart, finalTxn, selectedMedNames);
   }
 
   var stockOutDate = "";
