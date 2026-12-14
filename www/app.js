@@ -590,8 +590,9 @@ function aRow() {
     "<div id='bt_" + rCount + "' style='font-size: 0.79rem;color:var(--primary);font-weight:bold;margin-top:4px;'></div>" +
     "<div id='rw_" + rCount + "' style='font-size: 0.79rem;font-weight:800;margin-top:3px;'></div>";
   c.appendChild(d);
-  // Default 1 strip on fresh row
-  d.querySelector(".sstrip").value = "1";
+  // Default both Strips and Loose Tabs to 0 so user can choose manually
+  d.querySelector(".sstrip").value = "0";
+  d.querySelector(".stab").value = "0";
 }
 
 function delR(id) {
