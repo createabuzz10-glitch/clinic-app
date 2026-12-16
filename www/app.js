@@ -53,10 +53,23 @@ function applyTheme(themeName) {
   try { localStorage.setItem("mahajan_theme", name); } catch (e) {}
 }
 
+function updateSyncStatus(syncLabel) {
+  var el = document.getElementById("syncStatusLine");
+  if (!el) return;
+  var nowStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (syncLabel) {
+    try { localStorage.setItem("mahajan_last_sync_time", nowStr); } catch (e) {}
+  }
+  var lastT = "";
+  try { lastT = localStorage.getItem("mahajan_last_sync_time") || "--"; } catch (e) {}
+  el.textContent = (navigator.onLine ? "🟢 Online" : "🔴 Offline") + " • Last Sync: " + lastT;
+}
+
 function updateOnlineStatus() {
   var banner = document.getElementById("offlineBanner");
-  if (!banner) return;
-  banner.style.display = navigator.onLine ? "none" : "block";
+  if (banner) banner.style.display = navigator.onLine ? "none" : "block";
+  updateSyncStatus(false);
+  renderOfflineQueueBanner();
 }
 
 function pullRefreshCurrentTab() {
@@ -282,6 +295,7 @@ function loadStock() {
       try { localStorage.setItem("mahajan_cached_stock", JSON.stringify(mData)); } catch (e) {}
       pDrop(mData);
       renderFilteredStock();
+      updateSyncStatus(true);
     })
     .catch(function(err) {
       var cached = [];
@@ -357,13 +371,17 @@ function renderFilteredStock() {
     var numStk = (m.numStock !== undefined) ? parseFloat(m.stock || m.numStock || 0) : parseFloat(m.stock || 0);
     var stockDisp = m.stockStr || m.stock || "0";
     var isSoldOut = (stockDisp === "0" || stockDisp === "" || stockDisp.toLowerCase().indexOf("sold out") > -1 || numStk <= 0);
-    var isLow = (m.status && m.status.toUpperCase().indexOf("LOW") > -1) || (!isSoldOut && numStk > 0 && numStk <= 5);
+    var minLvl = getCustomMinStock(m.name);
+    var isLow = (!isSoldOut && numStk > 0 && numStk <= minLvl) || (minLvl === 5 && m.status && m.status.toUpperCase().indexOf("LOW") > -1);
     var isExp = isExpiringSoonOrExpired(m);
+    var isLooseOpen = (String(stockDisp).toLowerCase().indexOf("tablet") > -1);
 
     if (currentStockFilter === "low") {
       if (isDisc || !isLow) continue;
     } else if (currentStockFilter === "expiring") {
       if (isDisc || !isExp) continue;
+    } else if (currentStockFilter === "loose") {
+      if (isSoldOut || !isLooseOpen) continue;
     } else if (currentStockFilter === "out") {
       if (!isSoldOut) continue;
     } else {
@@ -413,9 +431,24 @@ function rCards(l) {
     c.innerHTML = "<p style='text-align:center;color:var(--text-muted);font-weight:600;'>No medicines found for this filter</p>";
     return;
   }
+  // Detect multi-batch medicines to show "Sell First" on earliest expiry
+  var batchCounts = {};
+  var earliestBatchMap = {};
+  (mData || []).forEach(function(item) {
+    var k = String(item.name || "").toLowerCase();
+    batchCounts[k] = (batchCounts[k] || 0) + 1;
+    var dt = parseExpiryDate(item.expiry);
+    if (dt && (!earliestBatchMap[k] || dt < earliestBatchMap[k].dt)) {
+      earliestBatchMap[k] = { dt: dt, batch: String(item.batch || "") };
+    }
+  });
+
   var h = "";
   for (var i = 0; i < l.length; i++) {
     var m = l[i];
+    var medKeyLow = String(m.name || "").toLowerCase();
+    var isSellFirst = (batchCounts[medKeyLow] > 1 && earliestBatchMap[medKeyLow] && earliestBatchMap[medKeyLow].batch === String(m.batch || ""));
+    var minLvl = getCustomMinStock(m.name);
     var isDisc = (m.discontinue && m.discontinue.toString().toLowerCase() === 'yes');
     var numStk = (m.numStock !== undefined) ? parseFloat(m.numStock || m.stock || 0) : parseFloat(m.stock || 0);
     var stockDisp = m.stockStr || m.stock || "0";
@@ -450,10 +483,14 @@ function rCards(l) {
       h += "<span class='badge' style='background:" + (isLow ? "#fef3c7;color:#b45309" : "#dcfce7;color:#15803d") + "'>" + (m.status || (isLow ? "LOW STOCK" : "IN STOCK")) + "</span>";
     }
     h += getExpiryBadgeHtml(m.expiry);
+    if (isSellFirst) {
+      h += "<span class='badge' style='background:#fef08a;color:#854d0e;'>⚡ Sell First (Earliest Exp)</span>";
+    }
 
     h += "<div class='card-actions'>";
     h += "<button type='button' class='mini-btn' style='background:#16a34a;' onclick='quickAddToBill(\"" + safeMedName + "\")'>➕ Bill Mein Jodein</button>";
     h += "<button type='button' class='mini-btn' style='background:#2563eb;' onclick='quickRestockMed(\"" + safeMedName + "\")'>📥 Stock-In</button>";
+    h += "<button type='button' class='mini-btn' style='background:#64748b;' onclick='setCustomMinStock(\"" + safeMedName + "\")'>⚙️ Min: " + minLvl + "</button>";
     h += "</div>";
     h += "</div>";
   }
@@ -471,9 +508,50 @@ function updateMrOrderBar() {
   var keys = Object.keys(selectedMrItems);
   var bar = document.getElementById("mrOrderBar");
   var cnt = document.getElementById("mrSelectedCount");
+  var area = document.getElementById("mrOrderButtonsArea");
   if (!bar || !cnt) return;
   cnt.textContent = String(keys.length);
   bar.style.display = keys.length > 0 ? "block" : "none";
+  if (area && keys.length > 0) {
+    var groups = {};
+    keys.forEach(function(mn) {
+      var med = mData.find(function(x) { return x.name === mn; });
+      var mr = (med && (med.mrCompany || med.companyAndMr || med.company || med.mr)) || "Other MR";
+      if (!groups[mr]) groups[mr] = [];
+      groups[mr].push(mn);
+    });
+    var bh = "";
+    Object.keys(groups).forEach(function(mrName) {
+      var safeMr = mrName.replace(/'/g, "\'").replace(/"/g, "&quot;");
+      bh += "<button type='button' class='mini-btn' style='background:#059669;' onclick='sendMrOrderWhatsAppForMr(\"" + safeMr + "\")'>📲 " + mrName + " (" + groups[mrName].length + ")</button>";
+    });
+    area.innerHTML = bh;
+  } else if (area) {
+    area.innerHTML = "";
+  }
+}
+
+function clearMrOrderSelection() {
+  selectedMrItems = {};
+  renderFilteredStock();
+}
+
+function sendMrOrderWhatsAppForMr(targetMr) {
+  var keys = Object.keys(selectedMrItems).filter(function(mn) {
+    var med = mData.find(function(x) { return x.name === mn; });
+    var mr = (med && (med.mrCompany || med.companyAndMr || med.company || med.mr)) || "Other MR";
+    return mr === targetMr;
+  });
+  if (!keys.length) return;
+  var lines = ["Hello " + targetMr + ", please share stock/order for Mahajan E.N.T. Clinic:", ""];
+  keys.forEach(function(mn, i) {
+    var med = mData.find(function(x) { return x.name === mn; });
+    var stk = med ? (med.stockStr || med.stock || "") : "";
+    lines.push((i + 1) + ". " + mn + (stk ? " (Current Stock: " + stk + ")" : ""));
+  });
+  var phone = getMrPhone(targetMr);
+  var url = "https://wa.me/" + (phone ? phone : "") + "?text=" + encodeURIComponent(lines.join("\n"));
+  window.open(url, "_blank");
 }
 
 function sendMrOrderWhatsApp() {
@@ -596,8 +674,12 @@ function aRow() {
     "<label style='margin-top:6px;'>🏷️ Batch (FEFO Auto-Selected):</label>" +
     "<select class='sbatch' onchange='onBatchChange(" + rCount + "); saveDraftBill();'><option value=''>-- Auto FEFO --</option></select>" +
     "<div class='g3'>" +
-      "<div><label>Strips:</label><select class='sstrip' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts.replace("<option value='0'>0</option>", "<option value='0'>0</option>") + "</select></div>" +
-      "<div><label>Loose Tabs:</label><select class='stab' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts + "</select></div>" +
+      "<div><label>Strips:</label><select class='sstrip' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts + "</select>" +
+        "<div class='qty-quick-row'><button type='button' class='qbtn' onclick='setRowQuickQty(" + rCount + ",\"strip\",1)'>1</button><button type='button' class='qbtn' onclick='setRowQuickQty(" + rCount + ",\"strip\",2)'>2</button></div>" +
+      "</div>" +
+      "<div><label>Loose Tabs:</label><select class='stab' onchange='cRow(" + rCount + "); saveDraftBill();'>" + opts + "</select>" +
+        "<div class='qty-quick-row'><button type='button' class='qbtn' onclick='setRowQuickQty(" + rCount + ",\"tab\",2)'>2</button><button type='button' class='qbtn' onclick='setRowQuickQty(" + rCount + ",\"tab\",4)'>4</button><button type='button' class='qbtn' onclick='setRowQuickQty(" + rCount + ",\"tab\",5)'>5</button><button type='button' class='qbtn' onclick='setRowQuickQty(" + rCount + ",\"tab\",7)'>7</button><button type='button' class='qbtn' onclick='setRowQuickQty(" + rCount + ",\"tab\",10)'>10</button></div>" +
+      "</div>" +
       "<div><label>Amount:</label><input type='text' class='ta' readonly style='background:var(--surface-soft);font-weight:bold;'></div>" +
     "</div>" +
     "<div id='bt_" + rCount + "' style='font-size: 0.79rem;color:var(--primary);font-weight:bold;margin-top:4px;'></div>" +
@@ -694,6 +776,27 @@ function cRow(id) {
   var amt = (strips * stripRate) + (extraTabs * tabRate);
   r.querySelector(".ta").value = "₹" + amt.toFixed(2);
   cTot();
+
+  // Auto-add next empty row if this is the last row and medicine + qty is filled
+  var allRows = document.querySelectorAll("#mList .ibox");
+  if (allRows.length && allRows[allRows.length - 1] === r) {
+    var medVal = (r.querySelector(".sm-input").value || "").trim();
+    if (medVal && (strips > 0 || extraTabs > 0)) {
+      aRow();
+    }
+  }
+}
+
+function setRowQuickQty(id, type, val) {
+  var r = document.getElementById("r_" + id);
+  if (!r) return;
+  if (type === "strip") {
+    r.querySelector(".sstrip").value = String(val);
+  } else {
+    r.querySelector(".stab").value = String(val);
+  }
+  cRow(id);
+  saveDraftBill();
 }
 
 function checkDuplicateAndStockWarnings() {
@@ -845,6 +948,8 @@ function onPaymentModeChange() {
   var mode = document.getElementById("payModeSel").value;
   var box = document.getElementById("splitPayBox");
   if (box) box.style.display = (mode === "Split") ? "block" : "none";
+  var chkBox = document.getElementById("payReceivedChkBox");
+  if (chkBox) chkBox.style.display = (mode === "Online" || mode === "Split") ? "block" : "none";
   cTot();
 }
 
@@ -952,6 +1057,7 @@ function cTot() {
         (Math.abs(rem) > 0.01 ? " <span style='color:#dc2626;'>(Diff: ₹" + rem.toFixed(2) + ")</span>" : " <span style='color:#16a34a;'>(Matched ✓)</span>");
     }
   }
+  calcCashChange();
 }
 
 // ==========================================
@@ -1049,9 +1155,49 @@ function openBillPreview() {
       });
     }
   }
-  if (!its.length) { alert("Please select at least one medicine with quantity!"); return; }
+  autoCapitalizePatientName();
+  p = document.getElementById("pNm").value.trim();
+
+  var consultSelValPre = document.getElementById("consultSel").value;
+  var consultValPre = (consultSelValPre === "custom") ? (parseFloat(document.getElementById("consultCustomAmt").value) || 0) : (parseFloat(consultSelValPre) || 0);
+  var extraAmtPre = (document.getElementById("extraType").value !== "none") ? (parseFloat(document.getElementById("extraCustomAmt").value) || 0) : 0;
+
+  if (!its.length && consultValPre <= 0 && extraAmtPre <= 0) {
+    alert("Please select at least one medicine OR Consultation/Procedure charge!");
+    return;
+  }
+
+  // Feature 10: Block if any item exceeds available stock unless user explicitly overrides
+  var stockExceededList = [];
+  for (var si = 0; si < rows.length; si++) {
+    var sr = rows[si];
+    var snm = sr.querySelector(".sm-input").value.trim();
+    if (!snm) continue;
+    var sm = getSelectedMedObject(sr);
+    if (sm) {
+      var sSt = parseInt(sr.querySelector(".sstrip").value || 0, 10);
+      var sTb = parseInt(sr.querySelector(".stab").value || 0, 10);
+      var sTps = (parseFloat(sm.tabs) > 1) ? parseFloat(sm.tabs) : 1;
+      var sReq = sSt + (sTps > 1 ? (sTb / sTps) : sTb);
+      var sAvail = (sm.numStock !== undefined) ? parseFloat(sm.numStock) : parseFloat(sm.stock || 0);
+      if (!isNaN(sAvail) && sReq > sAvail) {
+        stockExceededList.push(snm + " (Avail: " + (sm.stockStr || sAvail) + ")");
+      }
+    }
+  }
+  if (stockExceededList.length) {
+    var overrideOk = confirm("⚠️ Stock Block Alert!\nYe medicines available stock se zyada hain:\n- " + stockExceededList.join("\n- ") + "\n\nKya aap phir bhi bill banana chahte hain?");
+    if (!overrideOk) return;
+  }
 
   var payMode = document.getElementById("payModeSel").value;
+  if (payMode === "Online" || payMode === "Split") {
+    var prChk = document.getElementById("payReceivedChk");
+    if (prChk && !prChk.checked) {
+      alert("⚠️ Pehle 'Online / UPI Payment Received Confirmed' checkbox par tick karein!");
+      return;
+    }
+  }
   var grandText = (document.getElementById("lGrd").textContent || "0").replace("₹", "");
   var grandVal = parseFloat(grandText) || 0;
   var splitDetail = null;
@@ -1153,6 +1299,16 @@ function confirmBillSubmit() {
   btn.textContent = "⏳ Generating Bill & Updating Sales Sheet...";
   document.getElementById("stArea").innerHTML = "";
 
+  if (!navigator.onLine) {
+    btn.disabled = false;
+    btn.textContent = "📄 Preview Bill";
+    addBillToOfflineQueue(submittedPayload);
+    clearDraftBill();
+    resetBillForm();
+    document.getElementById("stArea").innerHTML = "<div class='alert-box alert-warn'>📡 Offline: Bill saved to Offline Queue! Internet aate hi upar 'Sync Now' dabakar upload kar dein.</div>";
+    return;
+  }
+
   callApi("generatePatientReceiptPdf", submittedPayload)
     .then(function(res) {
       btn.disabled = false;
@@ -1207,6 +1363,9 @@ function resetBillForm() {
   document.getElementById("retList").innerHTML = "";
   document.getElementById("returnSectionBox").style.display = "none";
   roundOffEnabled = false;
+  if (document.getElementById("payReceivedChk")) document.getElementById("payReceivedChk").checked = false;
+  if (document.getElementById("cashGivenInput")) document.getElementById("cashGivenInput").value = "";
+  if (document.getElementById("cashChangeResult")) document.getElementById("cashChangeResult").textContent = "";
   document.getElementById("mList").innerHTML = "";
   rCount = 0;
   aRow();
@@ -1239,16 +1398,40 @@ function recordBillInLog(res, payload) {
   } catch (e) {}
 }
 
+var currentHistoryFilter = "all";
+function setHistoryFilter(f) {
+  currentHistoryFilter = f;
+  document.querySelectorAll("#historyFilterChips .chip").forEach(function(ch) {
+    ch.className = "chip" + (ch.getAttribute("data-hfilter") === f ? " active" : "");
+  });
+  renderBillsLog();
+}
+
 function renderBillsLog() {
   var box = document.getElementById("billsLogBox");
   if (!box) return;
-  var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var rawList = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var todayStr = getLocalTodayString();
+  var nowDt = new Date();
+  var yestDt = new Date(nowDt.getTime() - 86400000);
+  var yestStr = yestDt.getFullYear() + "-" + String(yestDt.getMonth() + 1).padStart(2, "0") + "-" + String(yestDt.getDate()).padStart(2, "0");
+  var weekAgoDt = new Date(nowDt.getTime() - 6 * 86400000);
+  var weekAgoStr = weekAgoDt.getFullYear() + "-" + String(weekAgoDt.getMonth() + 1).padStart(2, "0") + "-" + String(weekAgoDt.getDate()).padStart(2, "0");
+
+  var list = rawList.filter(function(b) {
+    var bd = String(b.date || todayStr).slice(0, 10);
+    if (currentHistoryFilter === "today") return bd === todayStr;
+    if (currentHistoryFilter === "yesterday") return bd === yestStr;
+    if (currentHistoryFilter === "week") return bd >= weekAgoStr;
+    return true;
+  });
+
   if (!list.length) {
-    box.innerHTML = "";
+    box.innerHTML = "<p style='text-align:center;color:var(--text-muted);font-weight:600;'>Is filter mein koi bill nahi mila.</p>";
     return;
   }
-  var h = "<div style='font-weight:bold;font-size: 0.93rem;color:var(--text-main);margin-bottom:6px;'>🕒 Recent Bills & Log (" + Math.min(list.length, 15) + ")</div>";
-  var limit = Math.min(list.length, 15);
+  var h = "<div style='font-weight:bold;font-size: 0.93rem;color:var(--text-main);margin-bottom:6px;'>🕒 Bills History (" + list.length + ")</div>";
+  var limit = Math.min(list.length, 50);
   for (var i = 0; i < limit; i++) {
     var b = list[i];
     var safeName = (b.patientName || "").replace(/'/g, "\\'");
@@ -1566,9 +1749,10 @@ function addMultiStockRow() {
     "<select class='si-med' onchange='onStockInMedSelected(this)'><option value=''>-- Select medicine --</option></select>" +
     "<label style='margin-top:6px;'>🏢 Company and MR (Col L — Auto-Fill + Editable, blank uses Sheet XLOOKUP):</label>" +
     "<input type='text' class='si-mr' placeholder='Auto-filled if known or edit/type MR (Company)' oninput='updateNewStockTxnPreview()'>" +
-    "<div class='g2' style='margin-top:4px;'>" +
-      "<div><label>📦 Quantity Added (Col C):</label><input type='number' class='si-qty' placeholder='e.g. 12' oninput='recalcStockInRowMetrics(this)'></div>" +
-      "<div><label>🏷️ Batch No. (Col D):</label><input type='text' class='si-batch' placeholder='Batch no'></div>" +
+    "<div class='g3' style='margin-top:4px;'>" +
+      "<div><label>📦 Paid Qty:</label><input type='number' class='si-qty' placeholder='e.g. 10' oninput='recalcStockInRowMetrics(this)'></div>" +
+      "<div><label>🎁 Free Qty:</label><input type='number' class='si-free' placeholder='0' value='0' oninput='recalcStockInRowMetrics(this)'></div>" +
+      "<div><label>🏷️ Batch No:</label><input type='text' class='si-batch' placeholder='Batch no'></div>" +
     "</div>" +
     "<div class='g2' style='margin-top:4px;'>" +
       "<div><label>📅 Expiry (Col E — MM/YYYY):</label><input type='text' class='si-expiry' placeholder='MM/YYYY (e.g. 08/2028)'></div>" +
@@ -1672,7 +1856,9 @@ function recalcStockInRowMetrics(el) {
   var row = el.closest(".ibox");
   if (!row) return;
   var medName = row.querySelector(".si-med").value;
-  var qty = parseFloat(row.querySelector(".si-qty").value || 0);
+  var paidQty = parseFloat(row.querySelector(".si-qty").value || 0);
+  var freeQty = parseFloat((row.querySelector(".si-free") && row.querySelector(".si-free").value) || 0) || 0;
+  var qty = paidQty + freeQty;
   var mrp = parseFloat(row.querySelector(".si-mrp").value || 0);
   var amt = parseFloat(row.querySelector(".si-amt").value || 0);
   var alertEl = row.querySelector(".si-rate-alert");
@@ -1683,7 +1869,7 @@ function recalcStockInRowMetrics(el) {
 
   if (qty > 0 && amt > 0) {
     effectiveRate = amt / qty;
-    var rateLine = "💵 Effective Rate: ₹" + effectiveRate.toFixed(2) + "/unit";
+    var rateLine = "💵 Effective Rate: ₹" + effectiveRate.toFixed(2) + "/unit" + (freeQty > 0 ? " (Total " + qty + " incl. " + freeQty + " Free)" : "");
     if (mrp > 0) {
       var totalMrp = qty * mrp;
       var discRs = totalMrp - amt;
@@ -1740,7 +1926,8 @@ function doStockIn() {
       alert("⚠️ Please enter a valid positive whole integer for Quantity Added!");
       return;
     }
-    var qty = parseInt(qtyInput, 10);
+    var freeQty = parseInt((r.querySelector(".si-free") && r.querySelector(".si-free").value) || "0", 10) || 0;
+    var qty = parseInt(qtyInput, 10) + Math.max(0, freeQty);
     var mrCompany = r.querySelector(".si-mr").value.trim(); // "" if left blank so Sheet XLOOKUP can run
     var batch = r.querySelector(".si-batch").value.trim();
     var expiry = r.querySelector(".si-expiry").value.trim();
@@ -2134,7 +2321,13 @@ function doUpdateBill() {
   callApi("updateStockInBill", updatePayload)
   .then(function(msg) {
     btn.disabled = false; btn.textContent = "💾 Update Bill";
-    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + (msg || ("✓ " + selectedRows.length + " row(s) updated!")) + "</span>";
+    var waBtnHtml = "";
+    if (billStatus === "Paid" && mrPart) {
+      var safeMrWa = mrPart.replace(/'/g, "\'").replace(/"/g, "&quot;");
+      var safeUtrWa = (finalTxn || rawUtr || "").replace(/'/g, "\'").replace(/"/g, "&quot;");
+      waBtnHtml = "<div style='margin-top:6px;'><button type='button' class='mini-btn' style='background:#16a34a;padding:7px 12px;' onclick='sendMrPaymentWhatsApp(\"" + safeMrWa + "\", \"" + billNoVal + "\", \"" + safeUtrWa + "\")'>📲 Send Payment Info to MR (WA)</button></div>";
+    }
+    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + (msg || ("✓ " + selectedRows.length + " row(s) updated!")) + "</span>" + waBtnHtml;
     document.getElementById("updCard").style.display = "none";
     document.getElementById("updMatchedRowsBox").innerHTML = "";
     activeBillMatchedRows = [];
@@ -2171,22 +2364,26 @@ function loadUnpaidDues() {
       });
       if (mrBox) {
         var mh = "<div style='background:var(--surface-box);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;font-size: 0.79rem;'>";
-        mh += "<div style='font-weight:800;margin-bottom:4px;color:var(--primary);'>🏢 MR-Wise Pending Summary</div>";
+        mh += "<div style='font-weight:800;margin-bottom:4px;color:var(--primary);'>🏢 MR-Wise Pending Summary (Tick MRs to Calculate Total Payment)</div>";
         Object.keys(mrTotals).forEach(function(mrKey) {
-          mh += "<div style='display:flex;justify-content:space-between;padding:2px 0;font-weight:700;'><span>" + mrKey + "</span><span style='color:#dc2626;'>₹" + mrTotals[mrKey].toFixed(2) + "</span></div>";
+          var safeMrK = mrKey.replace(/'/g, "\'").replace(/"/g, "&quot;");
+          mh += "<label style='display:flex;justify-content:space-between;align-items:center;padding:4px 0;margin:0;font-weight:700;cursor:pointer;border-bottom:1px dashed var(--border-color);'>";
+          mh += "<span style='display:flex;align-items:center;gap:6px;'><input type='checkbox' class='mr-due-chk' data-mr='" + safeMrK + "' style='width:16px;height:16px;margin:0;' onchange='toggleMrDuesGroup(this.getAttribute(\"data-mr\"), this.checked)'> " + mrKey + "</span>";
+          mh += "<span style='color:#dc2626;'>₹" + mrTotals[mrKey].toFixed(2) + "</span></label>";
         });
         mh += "</div>";
         mrBox.innerHTML = mh;
       }
 
-      var h = "<div style='font-size: 0.86rem;margin-bottom:6px;font-weight:bold;color:var(--text-muted);'>Total Unpaid Bills: " + list.length + "</div>";
+      var h = "<div style='font-size: 0.86rem;margin-bottom:6px;font-weight:bold;color:var(--text-muted);'>Total Unpaid Bills: " + list.length + " (Tick individual bills or MR above)</div>";
       for (var i = 0; i < list.length; i++) {
         var item = list[i];
         var daysColor = item.daysUnpaid > 30 ? "#dc2626" : (item.daysUnpaid > 15 ? "#d97706" : "#2563eb");
+        var safeItemMr = (item.mrCompany || "Unknown MR").replace(/'/g, "\'").replace(/"/g, "&quot;");
         h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-left:5px solid " + daysColor + ";border-radius:10px;padding:8px 10px;margin-bottom:6px;'>";
-        h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size: 0.93rem;'>";
-        h += "<span>📄 " + item.billNo + " - " + item.medName + "</span>";
-        h += "<span style='color:#dc2626;'>₹" + parseFloat(item.amount || 0).toFixed(2) + "</span></div>";
+        h += "<div style='display:flex;justify-content:space-between;align-items:center;font-weight:bold;font-size: 0.93rem;gap:6px;'>";
+        h += "<label style='display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;flex:1;'><input type='checkbox' class='due-bill-chk' data-idx='" + i + "' data-mr='" + safeItemMr + "' style='width:16px;height:16px;margin:0;' onchange='updateSelectedDuesTotal()'><span>📄 " + item.billNo + " - " + item.medName + "</span></label>";
+        h += "<span style='color:#dc2626;white-space:nowrap;'>₹" + parseFloat(item.amount || 0).toFixed(2) + "</span></div>";
         h += "<div style='font-size: 0.79rem;color:var(--text-muted);margin-top:2px;'>🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
         h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-top:5px;gap:6px;flex-wrap:wrap;'>";
         h += "<span style='font-size: 0.72rem;font-weight:bold;padding:2px 6px;border-radius:4px;background:#fef2f2;color:" + daysColor + ";'>⏳ " + item.daysUnpaid + " Days Overdue</span>";
@@ -2261,7 +2458,10 @@ function doSearchBillsByMed() {
         h += "<div style='display:flex;justify-content:space-between;font-weight:bold;font-size: 0.93rem;'>";
         h += "<a href='javascript:void(0)' onclick='swSub(\"upd\");searchBill(\"" + item.billNo + "\")' style='color:var(--primary);text-decoration:underline;'>📄 " + item.billNo + "</a>";
         h += "<span style='color:" + (isPaid ? "#16a34a" : "#dc2626") + "'>" + item.billStatus + " (₹" + item.amount + ")</span></div>";
-        h += "<div style='font-size: 0.79rem;color:var(--text-muted);margin-top:2px;'>💊 " + item.medName + " | 🏢 " + item.mrCompany + " | 📅 " + item.date + "</div>";
+        var qtyNum = parseFloat(item.qty || 0);
+        var amtNum = parseFloat(item.amount || 0);
+        var rateBadge = (qtyNum > 0 && amtNum > 0) ? (" | 💵 ₹" + (amtNum / qtyNum).toFixed(2) + "/unit (Qty: " + qtyNum + ")") : "";
+        h += "<div style='font-size: 0.79rem;color:var(--text-muted);margin-top:2px;'>💊 " + item.medName + " | 🏢 " + item.mrCompany + " | 📅 " + item.date + rateBadge + "</div>";
         h += "</div>";
       }
       area.innerHTML = h;
@@ -2304,6 +2504,9 @@ window.onload = function() {
   checkDraftBanner();
   cTot();
   initPullToRefresh();
+  renderHeldBillsBar();
+  renderOfflineQueueBanner();
+  checkAuditReminder();
 };
 
 
@@ -2676,6 +2879,13 @@ function renderDynamicUpiQr() {
   var qrBox = document.getElementById("upiQrBox");
   var details = document.getElementById("qrAccountDetails");
 
+  var qrCard = document.getElementById("qrModalCard");
+  if (qrCard) {
+    qrCard.classList.remove("qr-huf", "qr-jasjyot", "qr-ajay");
+    if (accKey === "HUF") qrCard.classList.add("qr-huf");
+    else if (accKey === "Jasjyot Kaur") qrCard.classList.add("qr-jasjyot");
+    else if (accKey === "Ajay") qrCard.classList.add("qr-ajay");
+  }
   qrBox.innerHTML = "";
 
   if (typeof QRCode === "undefined") {
@@ -2703,4 +2913,500 @@ function renderDynamicUpiQr() {
   });
 
   details.innerHTML = account.name + "<br><span style='color:#16a34a;font-size:1.15rem;'>₹" + amount.toFixed(2) + "</span><br><span style='font-size:0.78rem;color:var(--text-muted);'>" + account.upi + "</span>";
+}
+
+
+// ==========================================
+// 11. NEW PRACTICAL FEATURES (AUTO-CAP, DUPLICATE, HOLD, CHANGE, MIN-STOCK, AUDIT, BULK DUES, CONTACTS, OFFLINE QUEUE, SCANNER, BACKUP, GUIDE)
+// ==========================================
+
+function autoCapitalizePatientName() {
+  var el = document.getElementById("pNm");
+  if (!el || !el.value) return;
+  el.value = el.value.trim().replace(/\b\w/g, function(ch) { return ch.toUpperCase(); });
+}
+
+function setCashGiven(amt) {
+  var el = document.getElementById("cashGivenInput");
+  if (el) { el.value = String(amt); calcCashChange(); }
+}
+
+function calcCashChange() {
+  var inp = document.getElementById("cashGivenInput");
+  var res = document.getElementById("cashChangeResult");
+  if (!inp || !res) return;
+  var given = parseFloat(inp.value || 0) || 0;
+  if (given <= 0) { res.textContent = ""; return; }
+  var grandText = (document.getElementById("lGrd").textContent || "0").replace("₹", "").trim();
+  var grandVal = parseFloat(grandText) || 0;
+  var diff = given - grandVal;
+  if (diff >= 0) {
+    res.style.color = "#16a34a";
+    res.textContent = "↩️ Change to Return: ₹" + diff.toFixed(2);
+  } else {
+    res.style.color = "#dc2626";
+    res.textContent = "⚠️ Short by: ₹" + Math.abs(diff).toFixed(2);
+  }
+}
+
+function duplicateLastBill() {
+  var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
+  var last = list.find(function(b) { return !b.cancelled && b.payload; });
+  if (!last) { alert("Koi purana bill nahi mila duplicate karne ke liye."); return; }
+  var p = last.payload;
+  document.getElementById("rNo").value = "INV-" + Math.floor(1000 + Math.random() * 9000);
+  document.getElementById("pD").value = getLocalTodayString();
+  document.getElementById("pNm").value = "";
+  document.getElementById("pMb").value = "";
+  document.getElementById("mList").innerHTML = "";
+  rCount = 0;
+  (p.items || []).forEach(function(it) {
+    aRow();
+    var row = document.getElementById("r_" + rCount);
+    if (row) {
+      row.querySelector(".sm-input").value = it.name || "";
+      onM(rCount, it.batch || "");
+      row.querySelector(".sstrip").value = String(it.strips !== undefined ? it.strips : 0);
+      row.querySelector(".stab").value = String(it.extraTabs !== undefined ? it.extraTabs : 0);
+      cRow(rCount);
+    }
+  });
+  if (!rCount) aRow();
+  cTot();
+  saveDraftBill();
+  alert("✓ Last bill ki medicines copy ho gayi! Ab naya Patient Name daalein.");
+}
+
+function holdCurrentBill() {
+  saveDraftBill();
+  var raw = localStorage.getItem("mahajan_bill_draft");
+  if (!raw) { alert("Hold karne ke liye kuch bhara nahi hai."); return; }
+  var d = JSON.parse(raw);
+  var held = JSON.parse(localStorage.getItem("mahajan_held_bills") || "[]");
+  d.heldAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  held.unshift(d);
+  localStorage.setItem("mahajan_held_bills", JSON.stringify(held.slice(0, 10)));
+  clearDraftBill();
+  resetBillForm();
+  renderHeldBillsBar();
+}
+
+function renderHeldBillsBar() {
+  var bar = document.getElementById("heldBillsBar");
+  if (!bar) return;
+  var held = JSON.parse(localStorage.getItem("mahajan_held_bills") || "[]");
+  if (!held.length) { bar.style.display = "none"; return; }
+  var h = "<div style='font-size:0.75rem;font-weight:800;color:#b45309;margin-bottom:4px;'>⏸️ Held Bills (Tap to Resume):</div>";
+  held.forEach(function(hb, idx) {
+    var lbl = (hb.patientName || "Unnamed") + " (" + (hb.heldAt || "") + ")";
+    h += "<span class='held-pill' onclick='resumeHeldBill(" + idx + ")'>▶ " + lbl + " <span style='color:#dc2626;margin-left:4px;' onclick='event.stopPropagation();deleteHeldBill(" + idx + ")'>✖</span></span>";
+  });
+  bar.innerHTML = h;
+  bar.style.display = "block";
+}
+
+function resumeHeldBill(idx) {
+  var held = JSON.parse(localStorage.getItem("mahajan_held_bills") || "[]");
+  if (!held[idx]) return;
+  localStorage.setItem("mahajan_bill_draft", JSON.stringify(held[idx]));
+  held.splice(idx, 1);
+  localStorage.setItem("mahajan_held_bills", JSON.stringify(held));
+  restoreDraftBill();
+  renderHeldBillsBar();
+}
+
+function deleteHeldBill(idx) {
+  var held = JSON.parse(localStorage.getItem("mahajan_held_bills") || "[]");
+  held.splice(idx, 1);
+  localStorage.setItem("mahajan_held_bills", JSON.stringify(held));
+  renderHeldBillsBar();
+}
+
+// Custom Min Stock (Feature 26)
+function getCustomMinStock(medName) {
+  try {
+    var map = JSON.parse(localStorage.getItem("mahajan_custom_min_stock") || "{}");
+    if (medName && map[medName] !== undefined) return parseFloat(map[medName]) || 5;
+  } catch (e) {}
+  return 5;
+}
+
+function setCustomMinStock(medName) {
+  var cur = getCustomMinStock(medName);
+  var val = prompt("'" + medName + "' ke liye Minimum Low-Stock alert level daalein (Strips):", String(cur));
+  if (val === null) return;
+  var num = parseFloat(val);
+  if (isNaN(num) || num < 0) { alert("Valid number daalein."); return; }
+  try {
+    var map = JSON.parse(localStorage.getItem("mahajan_custom_min_stock") || "{}");
+    map[medName] = num;
+    localStorage.setItem("mahajan_custom_min_stock", JSON.stringify(map));
+    renderFilteredStock();
+  } catch (e) {}
+}
+
+// Supplier Bill Photo (Feature 35)
+function onStockBillPhotoSelected(inp) {
+  var prev = document.getElementById("inBillPhotoPreview");
+  if (!prev) return;
+  if (!inp.files || !inp.files[0]) { prev.innerHTML = ""; return; }
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    prev.innerHTML = "<img src='" + e.target.result + "' style='max-height:90px;border-radius:8px;border:1px solid var(--border-color);'><div style='font-size:0.75rem;color:#16a34a;font-weight:700;'>✓ Bill photo attached</div>";
+  };
+  reader.readAsDataURL(inp.files[0]);
+}
+
+// MR Contacts (Feature 40) & WhatsApp Payment Info (Feature 39)
+function getMrPhone(mrName) {
+  try {
+    var map = JSON.parse(localStorage.getItem("mahajan_mr_contacts") || "{}");
+    var clean = String(mrName || "").trim();
+    if (map[clean]) return map[clean];
+    var low = clean.toLowerCase();
+    var k = Object.keys(map).find(function(x) { return x.toLowerCase().indexOf(low) > -1 || low.indexOf(x.toLowerCase()) > -1; });
+    if (k) return map[k];
+  } catch (e) {}
+  return "";
+}
+
+function openMrContactsModal() {
+  document.getElementById("mrContactsModal").style.display = "flex";
+  renderMrContactsList();
+}
+
+function closeMrContactsModal() {
+  document.getElementById("mrContactsModal").style.display = "none";
+}
+
+function saveMrContact() {
+  var nm = (document.getElementById("mcNameInput").value || "").trim();
+  var ph = (document.getElementById("mcPhoneInput").value || "").replace(/[^0-9]/g, "");
+  if (!nm || ph.length < 10) { alert("MR Name aur 10-digit mobile number daalein."); return; }
+  if (ph.length === 10) ph = "91" + ph;
+  var map = JSON.parse(localStorage.getItem("mahajan_mr_contacts") || "{}");
+  map[nm] = ph;
+  localStorage.setItem("mahajan_mr_contacts", JSON.stringify(map));
+  document.getElementById("mcNameInput").value = "";
+  document.getElementById("mcPhoneInput").value = "";
+  renderMrContactsList();
+}
+
+function deleteMrContact(nm) {
+  var map = JSON.parse(localStorage.getItem("mahajan_mr_contacts") || "{}");
+  delete map[nm];
+  localStorage.setItem("mahajan_mr_contacts", JSON.stringify(map));
+  renderMrContactsList();
+}
+
+function renderMrContactsList() {
+  var area = document.getElementById("mrContactsList");
+  if (!area) return;
+  var map = JSON.parse(localStorage.getItem("mahajan_mr_contacts") || "{}");
+  var keys = Object.keys(map);
+  if (!keys.length) { area.innerHTML = "<p style='font-size:0.8rem;color:var(--text-muted);text-align:center;'>No MR contacts saved yet.</p>"; return; }
+  var h = "";
+  keys.forEach(function(k) {
+    var safeK = k.replace(/'/g, "\'").replace(/"/g, "&quot;");
+    h += "<div style='display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed var(--border-color);font-size:0.82rem;'>";
+    h += "<span><b>" + k + "</b> — " + map[k] + "</span>";
+    h += "<button type='button' class='mini-btn' style='background:#dc2626;' onclick='deleteMrContact(\"" + safeK + "\")'>✖</button></div>";
+  });
+  area.innerHTML = h;
+}
+
+function sendMrPaymentWhatsApp(mrName, billNo, txnInfo) {
+  var phone = getMrPhone(mrName);
+  var msg = "Hello " + mrName + ",\nPayment done for Bill #" + (billNo || "-") + " (Mahajan E.N.T. Clinic).\nDetails: " + (txnInfo || "Paid") + "\nThank you!";
+  window.open("https://wa.me/" + (phone ? phone : "") + "?text=" + encodeURIComponent(msg), "_blank");
+}
+
+// Multi-MR & Multi-Bill Dues Selection + Bulk Mark Paid (Extra Custom Request + Feature 44)
+function toggleMrDuesGroup(mrName, checked) {
+  document.querySelectorAll(".due-bill-chk").forEach(function(ch) {
+    if (ch.getAttribute("data-mr") === mrName) {
+      ch.checked = !!checked;
+    }
+  });
+  updateSelectedDuesTotal();
+}
+
+function clearDuesSelection() {
+  document.querySelectorAll(".mr-due-chk, .due-bill-chk").forEach(function(ch) { ch.checked = false; });
+  updateSelectedDuesTotal();
+}
+
+function getSelectedDueBills() {
+  var picked = [];
+  document.querySelectorAll(".due-bill-chk:checked").forEach(function(ch) {
+    var idx = parseInt(ch.getAttribute("data-idx"), 10);
+    if (!isNaN(idx) && unpaidBillsCache[idx]) picked.push(unpaidBillsCache[idx]);
+  });
+  return picked;
+}
+
+function updateSelectedDuesTotal() {
+  var bar = document.getElementById("mrSelectedPayBar");
+  var cntEl = document.getElementById("mrSelectedPayCount");
+  var totEl = document.getElementById("mrSelectedPayTotal");
+  if (!bar) return;
+  var picked = getSelectedDueBills();
+  if (!picked.length) { bar.style.display = "none"; return; }
+  var mrSet = {};
+  var sum = 0;
+  picked.forEach(function(it) {
+    mrSet[it.mrCompany || "Unknown MR"] = true;
+    sum += parseFloat(it.amount || 0) || 0;
+  });
+  cntEl.textContent = "Selected: " + Object.keys(mrSet).length + " MR(s) / " + picked.length + " Bill(s)";
+  totEl.textContent = "Total to Pay: ₹" + sum.toFixed(2);
+  bar.style.display = "block";
+}
+
+function openBulkPaidModal() {
+  var picked = getSelectedDueBills();
+  if (!picked.length) { alert("Pehle kam se kam 1 bill ya MR tick karein."); return; }
+  var sum = picked.reduce(function(a, b) { return a + (parseFloat(b.amount || 0) || 0); }, 0);
+  document.getElementById("bulkPaidSummary").textContent = picked.length + " Bill(s) selected • Total: ₹" + sum.toFixed(2);
+  document.getElementById("bpPayDate").value = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
+  document.getElementById("bpTxnNo").value = "";
+  document.getElementById("bulkPaidModal").style.display = "flex";
+}
+
+function closeBulkPaidModal() {
+  document.getElementById("bulkPaidModal").style.display = "none";
+}
+
+function confirmBulkMarkPaid() {
+  var picked = getSelectedDueBills();
+  if (!picked.length) return;
+  var payDate = document.getElementById("bpPayDate").value.trim();
+  var rawUtr = document.getElementById("bpTxnNo").value.trim();
+  var btn = document.getElementById("bConfirmBulkPaid");
+  btn.disabled = true; btn.textContent = "⏳ Updating " + picked.length + " bills...";
+
+  Promise.all(picked.map(function(item) {
+    var merged = rawUtr ? buildMergedTransactionNo(rawUtr, item.mrCompany || "", "", item.medName || "") : "";
+    return callApi("updateStockInBill", {
+      rowNumber: item.rowNumber,
+      billStatus: "Paid",
+      stockStatus: item.stockStatus || "In Stock",
+      payDate: payDate,
+      txnNo: merged
+    });
+  })).then(function() {
+    btn.disabled = false; btn.textContent = "💾 Mark All Paid";
+    closeBulkPaidModal();
+    clearDuesSelection();
+    loadUnpaidDues();
+    alert("✓ " + picked.length + " bills Marked Paid successfully!");
+  }).catch(function(err) {
+    btn.disabled = false; btn.textContent = "💾 Mark All Paid";
+    alert("Error: " + err.message);
+  });
+}
+
+// Offline Bill Queue (Feature 49)
+function addBillToOfflineQueue(payload) {
+  var q = JSON.parse(localStorage.getItem("mahajan_offline_bill_queue") || "[]");
+  q.push(payload);
+  localStorage.setItem("mahajan_offline_bill_queue", JSON.stringify(q));
+  renderOfflineQueueBanner();
+}
+
+function renderOfflineQueueBanner() {
+  var b = document.getElementById("offlineQueueBanner");
+  var t = document.getElementById("offlineQueueText");
+  if (!b || !t) return;
+  var q = JSON.parse(localStorage.getItem("mahajan_offline_bill_queue") || "[]");
+  if (!q.length) { b.style.display = "none"; return; }
+  t.textContent = "📤 Offline Bills Pending Sync: " + q.length;
+  b.style.display = "flex";
+}
+
+function syncOfflineBillQueue() {
+  if (!navigator.onLine) { alert("Abhi internet band hai. Online hone par Sync dabayein."); return; }
+  var q = JSON.parse(localStorage.getItem("mahajan_offline_bill_queue") || "[]");
+  if (!q.length) return;
+  Promise.all(q.map(function(p) { return callApi("generatePatientReceiptPdf", p); }))
+    .then(function() {
+      localStorage.setItem("mahajan_offline_bill_queue", "[]");
+      renderOfflineQueueBanner();
+      loadStock();
+      alert("✓ " + q.length + " offline bill(s) synced successfully!");
+    })
+    .catch(function(err) { alert("Sync Error: " + err.message); });
+}
+
+// Physical Stock Audit & Reminder (Feature 29)
+function openAuditModal() {
+  var sel = document.getElementById("auditReminderDaySel");
+  if (sel && !sel.options.length) {
+    sel.innerHTML = "<option value=''>-- No Reminder --</option>";
+    for (var d = 1; d <= 28; d++) {
+      sel.innerHTML += "<option value='" + d + "'>Har mahine ki " + d + " tareekh</option>";
+    }
+    sel.value = localStorage.getItem("mahajan_audit_reminder_day") || "";
+  }
+  document.getElementById("auditModal").style.display = "flex";
+  renderAuditList();
+}
+
+function closeAuditModal() {
+  document.getElementById("auditModal").style.display = "none";
+}
+
+function saveAuditReminderDay() {
+  var val = document.getElementById("auditReminderDaySel").value;
+  localStorage.setItem("mahajan_audit_reminder_day", val);
+  document.getElementById("auditReminderSavedMsg").textContent = val ? ("✓ Reminder set: Har mahine ki " + val + " tareekh") : "✓ Reminder turned off";
+  checkAuditReminder();
+}
+
+function checkAuditReminder() {
+  var banner = document.getElementById("auditReminderBanner");
+  var txt = document.getElementById("auditReminderText");
+  if (!banner || !txt) return;
+  var day = parseInt(localStorage.getItem("mahajan_audit_reminder_day") || "0", 10);
+  if (!day) { banner.style.display = "none"; return; }
+  var today = new Date();
+  var todayKey = today.getFullYear() + "-" + (today.getMonth() + 1) + "-" + today.getDate();
+  if (today.getDate() === day && localStorage.getItem("mahajan_audit_dismissed") !== todayKey) {
+    txt.textContent = "📋 Aaj " + day + " tareekh hai — Physical Stock Tally karne ka din!";
+    banner.style.display = "flex";
+  } else {
+    banner.style.display = "none";
+  }
+}
+
+function dismissAuditReminder() {
+  var today = new Date();
+  var todayKey = today.getFullYear() + "-" + (today.getMonth() + 1) + "-" + today.getDate();
+  localStorage.setItem("mahajan_audit_dismissed", todayKey);
+  document.getElementById("auditReminderBanner").style.display = "none";
+}
+
+function renderAuditList() {
+  var area = document.getElementById("auditListArea");
+  if (!area) return;
+  var q = (document.getElementById("auditSearchInput").value || "").toLowerCase().trim();
+  var list = (mData || []).filter(function(m) {
+    var isDisc = (m.discontinue && m.discontinue.toString().toLowerCase() === "yes");
+    if (isDisc) return false;
+    return !q || (m.name || "").toLowerCase().indexOf(q) > -1;
+  });
+  var h = "";
+  list.slice(0, 60).forEach(function(m, i) {
+    h += "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px dashed var(--border-color);font-size:0.8rem;'>";
+    h += "<div style='flex:1;'><b>" + m.name + "</b><br><span style='color:var(--text-muted);'>Sheet: " + (m.stockStr || m.stock || "0") + "</span></div>";
+    h += "<input type='number' class='audit-phy-inp' data-name='" + (m.name || "").replace(/"/g, "&quot;") + "' data-sheet='" + (m.numStock || m.stock || 0) + "' placeholder='Actual' style='width:78px;padding:5px;font-size:0.82rem;margin:0;'>";
+    h += "</div>";
+  });
+  area.innerHTML = h || "<p style='text-align:center;color:var(--text-muted);'>No medicines found.</p>";
+}
+
+function copyAuditReport() {
+  var lines = ["📋 Physical Stock Audit Report (" + getLocalTodayString() + "):"];
+  document.querySelectorAll(".audit-phy-inp").forEach(function(inp) {
+    if (inp.value !== "") {
+      var nm = inp.getAttribute("data-name");
+      var sh = parseFloat(inp.getAttribute("data-sheet") || 0);
+      var ac = parseFloat(inp.value);
+      var diff = ac - sh;
+      if (Math.abs(diff) > 0.01) {
+        lines.push("- " + nm + ": Sheet " + sh + " | Actual " + ac + " (Diff: " + (diff > 0 ? "+" : "") + diff + ")");
+      }
+    }
+  });
+  if (lines.length === 1) { alert("Koi mismatch nahi mila ya aapne Actual qty nahi bhari."); return; }
+  var txt = lines.join("\n");
+  if (navigator.clipboard) navigator.clipboard.writeText(txt);
+  alert("✓ Audit Mismatch Report copied!\n\n" + txt);
+}
+
+// Guide Modal (Feature 50) & Backup/Restore (Feature 52)
+function openGuideModal() { document.getElementById("guideModal").style.display = "flex"; }
+function closeGuideModal() { document.getElementById("guideModal").style.display = "none"; }
+function openBackupModal() { document.getElementById("backupModal").style.display = "flex"; }
+function closeBackupModal() { document.getElementById("backupModal").style.display = "none"; }
+
+function exportLocalBackupJson() {
+  var data = {};
+  for (var i = 0; i < localStorage.length; i++) {
+    var k = localStorage.key(i);
+    if (k && k.indexOf("mahajan_") === 0) data[k] = localStorage.getItem(k);
+  }
+  var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = "Mahajan_ENT_Backup_" + getLocalTodayString() + ".json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importLocalBackupJson(inp) {
+  if (!inp.files || !inp.files[0]) return;
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      var obj = JSON.parse(e.target.result);
+      Object.keys(obj).forEach(function(k) {
+        if (k.indexOf("mahajan_") === 0) localStorage.setItem(k, obj[k]);
+      });
+      alert("✓ Backup restored! App reloading...");
+      window.location.reload();
+    } catch (err) { alert("Invalid backup file!"); }
+  };
+  reader.readAsText(inp.files[0]);
+}
+
+// Barcode / QR Scanner (Feature 12)
+var scannerStream = null;
+var scannerTarget = "tSrch";
+var scannerInterval = null;
+
+async function openBarcodeScanner(target) {
+  scannerTarget = target || "tSrch";
+  document.getElementById("scannerModal").style.display = "flex";
+  var st = document.getElementById("scannerStatus");
+  if (!("BarcodeDetector" in window)) {
+    st.textContent = "⚠️ Is browser mein direct BarcodeDetector supported nahi hai. Chrome ka latest version use karein.";
+    return;
+  }
+  try {
+    scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    var vid = document.getElementById("scannerVideo");
+    vid.srcObject = scannerStream;
+    st.textContent = "📷 Camera ready — Barcode ya QR ke saamne rakhein...";
+    var detector = new BarcodeDetector();
+    scannerInterval = setInterval(async function() {
+      try {
+        var codes = await detector.detect(vid);
+        if (codes && codes.length) {
+          var val = codes[0].rawValue || "";
+          closeBarcodeScanner();
+          if (scannerTarget === "bill") {
+            var match = mData.find(function(x) { return String(x.batch || "").toLowerCase() === val.toLowerCase() || (x.name || "").toLowerCase().indexOf(val.toLowerCase()) > -1; });
+            if (match) quickAddToBill(match.name);
+            else alert("Scanned: " + val + " (Master stock mein match nahi mila)");
+          } else {
+            document.getElementById("tSrch").value = val;
+            fStock();
+          }
+        }
+      } catch (e) {}
+    }, 500);
+  } catch (err) {
+    st.textContent = "❌ Camera permission error: " + err.message;
+  }
+}
+
+function closeBarcodeScanner() {
+  if (scannerInterval) { clearInterval(scannerInterval); scannerInterval = null; }
+  if (scannerStream) {
+    scannerStream.getTracks().forEach(function(t) { t.stop(); });
+    scannerStream = null;
+  }
+  document.getElementById("scannerModal").style.display = "none";
 }

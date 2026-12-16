@@ -142,6 +142,15 @@
       white-space: nowrap;
     }
     .ptr-banner.visible { opacity: 1; }
+
+    .qty-quick-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+    .qbtn { padding: 3px 8px; border-radius: 6px; border: 1.5px solid var(--border-color); background: var(--surface-soft); color: var(--text-main); font-size: 0.75rem; font-weight: 800; cursor: pointer; }
+    .qbtn:active, .qbtn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .sync-line { font-size: 0.72rem; color: rgba(255,255,255,0.9); margin-top: 5px; font-weight: 700; }
+    .qr-huf { border: 4px solid #2563eb !important; }
+    .qr-jasjyot { border: 4px solid #16a34a !important; }
+    .qr-ajay { border: 4px solid #9333ea !important; }
+    .held-pill { display: inline-flex; align-items: center; gap: 5px; background: var(--surface-soft); border: 1.5px solid var(--primary); border-radius: 8px; padding: 4px 8px; font-size: 0.78rem; font-weight: 800; margin: 2px 4px 2px 0; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -181,7 +190,10 @@
         <button type="button" class="btn-sec" id="btnCompactToggle" style="padding:5px 8px;font-size: 0.79rem;" onclick="toggleCompactMode()">📐 Compact: OFF</button>
         <button type="button" class="btn-sec" id="btnFontScaleToggle" style="padding:5px 8px;font-size: 0.79rem;" onclick="cycleFontScale()">🔤 Font: Normal</button>
         <button type="button" class="btn-sec" id="btnUpdateApp" style="padding:5px 8px;font-size: 0.79rem;background:#2563eb;color:#ffffff;border-color:#2563eb;" onclick="hardUpdateApp()">⚡ Update App</button>
+        <button type="button" class="btn-sec" style="padding:5px 8px;font-size: 0.79rem;" onclick="openGuideModal()">📖 Guide</button>
+        <button type="button" class="btn-sec" style="padding:5px 8px;font-size: 0.79rem;" onclick="openBackupModal()">💾 Backup</button>
       </div>
+      <div id="syncStatusLine" class="sync-line">🟢 Online • Last Sync: --</div>
     </div>
 
     <div id="offlineBanner" class="offline-banner">📡 Offline Mode: Internet disconnected. Cached data & draft billing active.</div>
@@ -199,6 +211,17 @@
         <button type="button" class="mini-btn" style="background:#64748b;" onclick="clearDraftBill()">Discard</button>
       </div>
     </div>
+    <div id="auditReminderBanner" class="draft-banner" style="background:#e0f2fe;color:#075985;border-color:#0284c7;">
+      <span id="auditReminderText">📋 Stock Tally Reminder!</span>
+      <div style="display:flex;gap:5px;">
+        <button type="button" class="mini-btn" style="background:#0284c7;" onclick="openAuditModal()">Start Audit</button>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="dismissAuditReminder()">Later</button>
+      </div>
+    </div>
+    <div id="offlineQueueBanner" class="draft-banner" style="background:#fee2e2;color:#991b1b;border-color:#ef4444;">
+      <span id="offlineQueueText">📤 Offline Bills Pending: 0</span>
+      <button type="button" class="mini-btn" style="background:#dc2626;" onclick="syncOfflineBillQueue()">🔄 Sync Now</button>
+    </div>
 
     <div class="tabs">
       <button type="button" class="tab active" id="bS" onclick="swTab('s')">📦 Stock</button>
@@ -213,6 +236,7 @@
       <div style="display:flex;gap:5px;">
         <input type="text" id="tSrch" placeholder="🔍 Search medicine name..." oninput="fStock()">
         <button type="button" onclick="startVoiceSearch('tSrch')" style="background:#0f766e;color:#fff;border:none;border-radius:10px;padding:0 11px;font-weight:bold;margin-top:3px;cursor:pointer;" title="Voice Search">🎤</button>
+        <button type="button" onclick="openBarcodeScanner('tSrch')" style="background:#7c3aed;color:#fff;border:none;border-radius:10px;padding:0 11px;font-weight:bold;margin-top:3px;cursor:pointer;" title="Scan Barcode">📷</button>
         <button type="button" onclick="loadStock()" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 11px;font-weight:bold;margin-top:3px;cursor:pointer;">🔄</button>
       </div>
       <select id="dMed" onchange="pMed()" style="margin-top:6px;"><option value="">-- Select medicine from list --</option></select>
@@ -221,14 +245,20 @@
         <button type="button" class="chip active" data-filter="all" onclick="setStockFilter('all')">All</button>
         <button type="button" class="chip" data-filter="low" onclick="setStockFilter('low')">Low Stock</button>
         <button type="button" class="chip" data-filter="expiring" onclick="setStockFilter('expiring')">Expiring Soon</button>
+        <button type="button" class="chip" data-filter="loose" onclick="setStockFilter('loose')">💊 Loose Open</button>
         <button type="button" class="chip" data-filter="out" onclick="setStockFilter('out')">Out of Stock</button>
+        <button type="button" class="chip" style="background:#0284c7;color:#fff;border-color:#0284c7;" onclick="openAuditModal()">📋 Stock Audit</button>
       </div>
 
       <div id="mrOrderBar" style="display:none;margin-top:8px;background:var(--surface-box);border:1.5px dashed var(--primary);border-radius:10px;padding:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <span style="font-size: 0.86rem;font-weight:800;">📋 Selected for MR Order: <span id="mrSelectedCount">0</span></span>
-          <button type="button" class="mini-btn" style="background:#16a34a;" onclick="sendMrOrderWhatsApp()">📲 1-Tap MR Order (WA)</button>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" class="mini-btn" style="background:#16a34a;" onclick="sendMrOrderWhatsApp()">📲 All (WA)</button>
+            <button type="button" class="mini-btn" style="background:#64748b;" onclick="clearMrOrderSelection()">✖ Clear</button>
+          </div>
         </div>
+        <div id="mrOrderButtonsArea" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;"></div>
       </div>
 
       <div id="cStock" style="margin-top:10px;"><p style="text-align:center;color:var(--text-muted);font-weight:600;">Loading stock data...</p></div>
@@ -236,6 +266,12 @@
 
     <!-- TAB 2: NEW BILL -->
     <div id="vB" style="display:none;">
+      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+        <button type="button" class="mini-btn" style="background:#2563eb;flex:1;" onclick="duplicateLastBill()">📋 Duplicate Last Bill</button>
+        <button type="button" class="mini-btn" style="background:#d97706;flex:1;" onclick="holdCurrentBill()">⏸️ Hold / Park Bill</button>
+        <button type="button" class="mini-btn" style="background:#7c3aed;" onclick="openBarcodeScanner('bill')">📷 Scan</button>
+      </div>
+      <div id="heldBillsBar" style="display:none;margin-bottom:8px;background:var(--surface-box);border:1.5px solid var(--warning);border-radius:10px;padding:6px 8px;"></div>
       <div class="g2">
         <div><label style="margin-top:0;">Receipt No:</label><input type="text" id="rNo" readonly style="background:var(--surface-soft);font-weight:bold;"></div>
         <div><label style="margin-top:0;">Date (IST):</label><input type="date" id="pD" onchange="saveDraftBill()"></div>
@@ -246,7 +282,7 @@
       <div id="pastBillsBox" style="display:none;margin-top:6px;"></div>
 
       <label>Patient Name:</label>
-      <input type="text" id="pNm" placeholder="Enter patient full name..." oninput="saveDraftBill()">
+      <input type="text" id="pNm" placeholder="Enter patient full name..." oninput="saveDraftBill()" onblur="autoCapitalizePatientName()">
 
       <div class="g2" style="margin-top:2px;">
         <div>
@@ -348,6 +384,24 @@
           <span>Grand Total:</span><span id="lGrd">₹0.00</span>
         </div>
         <button type="button" class="btn-sec" style="width:100%;margin-top:6px;" onclick="toggleRoundOff()">🎯 Round-Off Grand Total (1-Tap)</button>
+        <div id="cashChangeBox" style="margin-top:8px;padding-top:8px;border-top:1.5px dashed var(--summary-border);">
+          <div style="font-size:0.79rem;font-weight:800;color:var(--text-main);margin-bottom:4px;">💵 Cash Change Calculator:</div>
+          <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+            <input type="number" id="cashGivenInput" placeholder="Cash Given ₹" style="flex:1;min-width:110px;padding:6px 8px;font-size:0.86rem;margin:0;" oninput="calcCashChange()">
+            <button type="button" class="qbtn" onclick="setCashGiven(100)">₹100</button>
+            <button type="button" class="qbtn" onclick="setCashGiven(200)">₹200</button>
+            <button type="button" class="qbtn" onclick="setCashGiven(500)">₹500</button>
+            <button type="button" class="qbtn" onclick="setCashGiven(2000)">₹2000</button>
+          </div>
+          <div id="cashChangeResult" style="font-size:0.84rem;font-weight:800;color:#16a34a;margin-top:4px;"></div>
+        </div>
+      </div>
+
+      <div id="payReceivedChkBox" style="display:none;margin-top:8px;background:#fef3c7;border:1.5px solid #f59e0b;border-radius:10px;padding:8px 10px;color:#92400e;">
+        <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:0.86rem;color:#92400e;">
+          <input type="checkbox" id="payReceivedChk" style="width:18px;height:18px;margin:0;">
+          <span>✅ Online / UPI Payment Received Confirmed</span>
+        </label>
       </div>
 
       <button type="button" class="bsub" id="bPreview" onclick="openBillPreview()">📄 Preview Bill</button>
@@ -357,6 +411,12 @@
 
     <!-- TAB 3: BILL HISTORY -->
     <div id="vH" style="display:none;">
+      <div class="chip-row" id="historyFilterChips" style="margin-top:0;margin-bottom:8px;">
+        <button type="button" class="chip active" data-hfilter="all" onclick="setHistoryFilter('all')">All</button>
+        <button type="button" class="chip" data-hfilter="today" onclick="setHistoryFilter('today')">Today</button>
+        <button type="button" class="chip" data-hfilter="yesterday" onclick="setHistoryFilter('yesterday')">Yesterday</button>
+        <button type="button" class="chip" data-hfilter="week" onclick="setHistoryFilter('week')">This Week</button>
+      </div>
       <div id="billsLogBox" style="margin-top:4px;"></div>
     </div>
 
@@ -436,6 +496,11 @@
         <div id="multiStockRows"></div>
         <button type="button" class="btn-sec" style="width:100%;margin-top:8px;" onclick="addMultiStockRow()">+ Add Another Medicine to Same Bill (Separate Row)</button>
 
+        <div style="margin-top:8px;background:var(--surface-box);border:1.5px dashed var(--border-color);border-radius:10px;padding:8px;">
+          <label style="margin-top:0;">📸 Supplier Bill Photo (Optional — Local Reference):</label>
+          <input type="file" id="inBillPhoto" accept="image/*" capture="environment" style="padding:6px;font-size:0.82rem;" onchange="onStockBillPhotoSelected(this)">
+          <div id="inBillPhotoPreview" style="margin-top:6px;"></div>
+        </div>
         <div id="prevRateAlertBox"></div>
         <button type="button" class="bsub btn-grn" id="bSaveStock" onclick="doStockIn()">💾 Save Stock In</button>
       </div>
@@ -492,9 +557,24 @@
       </div>
 
       <div id="panelDues" style="display:none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <h4 style="margin:4px 0;color:var(--danger);">⏳ Unpaid Supplier Bills (Dues)</h4>
-          <button type="button" onclick="loadUnpaidDues()" style="padding:4px 8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size: 0.79rem;font-weight:bold;cursor:pointer;">🔄 Refresh</button>
+          <div style="display:flex;gap:5px;">
+            <button type="button" onclick="openMrContactsModal()" style="padding:4px 8px;background:#0f766e;color:#fff;border:none;border-radius:6px;font-size: 0.79rem;font-weight:bold;cursor:pointer;">📞 MR Contacts</button>
+            <button type="button" onclick="loadUnpaidDues()" style="padding:4px 8px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size: 0.79rem;font-weight:bold;cursor:pointer;">🔄 Refresh</button>
+          </div>
+        </div>
+        <div id="mrSelectedPayBar" style="display:none;margin-top:8px;background:var(--summary-bg);border:2px solid var(--success);border-radius:10px;padding:9px 10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:0.79rem;font-weight:800;color:var(--text-muted);" id="mrSelectedPayCount">Selected: 0 MR / 0 Bills</div>
+              <div style="font-size:1.1rem;font-weight:900;color:var(--success);" id="mrSelectedPayTotal">Total to Pay: ₹0.00</div>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button type="button" class="mini-btn" style="background:#16a34a;padding:7px 10px;" onclick="openBulkPaidModal()">✅ Mark Selected Paid</button>
+              <button type="button" class="mini-btn" style="background:#64748b;padding:7px 9px;" onclick="clearDuesSelection()">✖</button>
+            </div>
+          </div>
         </div>
         <div id="mrDueSummaryBox" style="margin-top:6px;"></div>
         <div id="duesListArea" style="margin-top:8px;">
@@ -550,7 +630,7 @@
 
   <!-- UPI PAYMENT QR MODAL -->
   <div class="modal-overlay" id="qrModal">
-    <div class="modal-card" style="text-align:center;">
+    <div class="modal-card" id="qrModalCard" style="text-align:center;">
       <h3 style="margin:0 0 8px 0;color:var(--primary);">📲 Scan & Pay (UPI QR)</h3>
       <div id="qrPatientInfo" style="font-size:0.86rem;font-weight:700;color:var(--text-muted);margin-bottom:8px;"></div>
 
@@ -566,6 +646,102 @@
       <div id="qrAccountDetails" style="font-size:0.9rem;font-weight:800;margin-top:6px;color:var(--text-main);"></div>
 
       <button type="button" class="bsub" style="margin-top:12px;background:#64748b;" onclick="closePaymentQrModal()">✖ Close QR</button>
+    </div>
+  </div>
+
+
+  <!-- IN-APP VISUAL GUIDE MODAL -->
+  <div class="modal-overlay" id="guideModal">
+    <div class="modal-card" style="max-height:92vh;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);">📖 Clinic App User Guide</h3>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeGuideModal()">✖ Close</button>
+      </div>
+      <div id="guideModalBody" style="font-size:0.84rem;line-height:1.5;">
+        <p><b>1. 📦 Stock Tab:</b> Medicine search/voice/barcode scan karein, Low Stock / Expiring / Loose Open filter use karein, MR Order tick karke WhatsApp bhejein, aur min stock set karein.</p>
+        <p><b>2. 🧾 New Bill Tab:</b> Patient mobile daalte hi purana naam auto-fill hoga. Unit=1 medicines me Strips apne aap 1 set hoga; tablets ke liye quick buttons (2,4,5,7,10) use karein. Cash Change Calculator aur Online Payment Received ✓ checkbox use karein.</p>
+        <p><b>3. 📜 History Tab:</b> Today / Yesterday / This Week filter se purane bills dekhein, PDF/WA bhejein ya Duplicate/Edit karein.</p>
+        <p><b>4. ↩️ Return Tab:</b> Invoice number daal kar medicine return karein — Master Stock aur Daily Sales dono auto-update honge.</p>
+        <p><b>5. 📥 Stock Log:</b> Naya maal chadhayein (Free Scheme + Bill Photo ke saath), Unpaid Dues me multiple MRs/Bills tick karke aaj ka total payment dekhein aur 1 UTR se bulk Paid karein.</p>
+        <div style="margin-top:8px;">
+          <a href="guide.html" target="_blank" style="display:inline-block;padding:8px 12px;background:var(--primary);color:#fff;border-radius:8px;text-decoration:none;font-weight:800;">📄 Open Full Visual Guide (With Screenshots)</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BACKUP & RESTORE MODAL -->
+  <div class="modal-overlay" id="backupModal">
+    <div class="modal-card">
+      <h3 style="margin:0 0 8px 0;color:var(--primary);">💾 Local Data Backup & Restore</h3>
+      <p style="font-size:0.82rem;color:var(--text-muted);margin:0 0 10px 0;">Apne saved bills log, MR contacts, custom min-stock aur paid patterns ka JSON backup download ya restore karein.</p>
+      <button type="button" class="bsub btn-grn" style="margin-top:0;" onclick="exportLocalBackupJson()">⬇️ Download Backup (.json)</button>
+      <label style="margin-top:12px;">⬆️ Restore from Backup File (.json):</label>
+      <input type="file" id="importBackupFile" accept=".json,application/json" onchange="importLocalBackupJson(this)">
+      <button type="button" class="bsub" style="background:#64748b;margin-top:12px;" onclick="closeBackupModal()">✖ Close</button>
+    </div>
+  </div>
+
+  <!-- PHYSICAL STOCK AUDIT & REMINDER MODAL -->
+  <div class="modal-overlay" id="auditModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);">📋 Physical Stock Audit & Reminder</h3>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeAuditModal()">✖</button>
+      </div>
+      <div style="background:var(--surface-box);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;margin-bottom:10px;">
+        <label style="margin-top:0;">📅 Monthly Stock Tally Reminder Day (Har mahine ki tareekh):</label>
+        <div style="display:flex;gap:6px;margin-top:4px;">
+          <select id="auditReminderDaySel" style="flex:1;margin:0;"></select>
+          <button type="button" class="mini-btn" style="background:#2563eb;padding:0 12px;" onclick="saveAuditReminderDay()">Save</button>
+        </div>
+        <div id="auditReminderSavedMsg" style="font-size:0.78rem;font-weight:700;color:#16a34a;margin-top:4px;"></div>
+      </div>
+      <input type="text" id="auditSearchInput" placeholder="🔍 Filter medicine to tally..." oninput="renderAuditList()" style="margin-bottom:8px;">
+      <div id="auditListArea" style="max-height:45vh;overflow-y:auto;"></div>
+      <button type="button" class="bsub btn-grn" style="margin-top:10px;" onclick="copyAuditReport()">📋 Copy Audit Mismatch Report</button>
+    </div>
+  </div>
+
+  <!-- MR CONTACTS MODAL -->
+  <div class="modal-overlay" id="mrContactsModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);">📞 Saved MR WhatsApp Contacts</h3>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeMrContactsModal()">✖</button>
+      </div>
+      <div class="g2">
+        <div><label style="margin-top:0;">MR / Company Name:</label><input type="text" id="mcNameInput" placeholder="e.g. Deepak (HNC)"></div>
+        <div><label style="margin-top:0;">10-Digit Mobile:</label><input type="tel" id="mcPhoneInput" placeholder="98XXXXXXXX"></div>
+      </div>
+      <button type="button" class="bsub btn-grn" style="padding:9px;font-size:0.9rem;" onclick="saveMrContact()">💾 Save Contact</button>
+      <div id="mrContactsList" style="margin-top:10px;max-height:40vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- BULK MARK PAID MODAL -->
+  <div class="modal-overlay" id="bulkPaidModal">
+    <div class="modal-card">
+      <h3 style="margin:0 0 8px 0;color:var(--success);">✅ Mark Selected Bills Paid (1 UTR)</h3>
+      <div id="bulkPaidSummary" style="font-size:0.84rem;font-weight:700;margin-bottom:8px;color:var(--primary);"></div>
+      <label>📅 Payment Date:</label>
+      <input type="text" id="bpPayDate" placeholder="e.g. 16 December 2026">
+      <label>💳 Common UTR / Transaction No:</label>
+      <input type="text" id="bpTxnNo" placeholder="Enter single UTR / Transaction No">
+      <div style="display:flex;gap:6px;margin-top:14px;">
+        <button type="button" onclick="closeBulkPaidModal()" style="flex:1;padding:10px;background:var(--surface-soft);color:var(--text-main);border:1px solid var(--border-color);border-radius:10px;font-weight:bold;cursor:pointer;">Cancel</button>
+        <button type="button" class="bsub btn-grn" id="bConfirmBulkPaid" onclick="confirmBulkMarkPaid()" style="flex:1.2;margin:0;padding:10px;">💾 Mark All Paid</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BARCODE / QR SCANNER MODAL -->
+  <div class="modal-overlay" id="scannerModal">
+    <div class="modal-card" style="text-align:center;">
+      <h3 style="margin:0 0 8px 0;color:var(--primary);">📷 Barcode / QR Scanner</h3>
+      <video id="scannerVideo" autoplay playsinline style="width:100%;max-height:260px;border-radius:10px;background:#000;"></video>
+      <div id="scannerStatus" style="font-size:0.82rem;font-weight:700;margin-top:6px;color:var(--text-muted);">Camera starting...</div>
+      <button type="button" class="bsub" style="background:#64748b;margin-top:10px;" onclick="closeBarcodeScanner()">✖ Close Scanner</button>
     </div>
   </div>
 
