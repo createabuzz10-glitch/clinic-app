@@ -3532,3 +3532,244 @@ function closeBarcodeScanner() {
   }
   document.getElementById("scannerModal").style.display = "none";
 }
+
+
+// ==========================================
+// 12. GEMINI AI PHOTO SCAN (SUPPLIER BILL & PRESCRIPTION AUTO-FILL)
+// ==========================================
+var activeAiScanMode = "supplier"; // "supplier" or "rx"
+
+function getSavedAiApiKey() {
+  try { return (localStorage.getItem("mahajan_gemini_api_key") || "").trim(); } catch (e) { return ""; }
+}
+
+function openAiKeyModal() {
+  var inp = document.getElementById("aiApiKeyInput");
+  if (inp) inp.value = getSavedAiApiKey();
+  document.getElementById("aiKeyModal").style.display = "flex";
+}
+
+function closeAiKeyModal() {
+  document.getElementById("aiKeyModal").style.display = "none";
+}
+
+function saveAiApiKey() {
+  var val = (document.getElementById("aiApiKeyInput").value || "").trim();
+  if (!val) { alert("Kripya valid Gemini API key paste karein."); return; }
+  try { localStorage.setItem("mahajan_gemini_api_key", val); } catch (e) {}
+  closeAiKeyModal();
+  alert("✅ Gemini API Key phone mein safely save ho gayi! Ab aap 🤖 AI Scan use kar sakte hain.");
+}
+
+function clearAiApiKey() {
+  try { localStorage.removeItem("mahajan_gemini_api_key"); } catch (e) {}
+  var inp = document.getElementById("aiApiKeyInput");
+  if (inp) inp.value = "";
+  alert("🗑️ API Key clear ho gayi.");
+}
+
+function triggerAiPhotoScan(mode) {
+  activeAiScanMode = mode || "supplier";
+  var key = getSavedAiApiKey();
+  if (!key) {
+    openAiKeyModal();
+    return;
+  }
+  var inp = document.getElementById("aiPhotoInput");
+  if (inp) {
+    inp.value = "";
+    inp.click();
+  }
+}
+
+function compressImageToBase64(file, maxDim, quality) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      var img = new Image();
+      img.onload = function() {
+        var w = img.width, h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+          else { w = Math.round(w * maxDim / h); h = maxDim; }
+        }
+        var canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        var dataUrl = canvas.toDataURL("image/jpeg", quality || 0.78);
+        resolve(dataUrl.split(",")[1]);
+      };
+      img.onerror = function() { reject(new Error("Image load failed")); };
+      img.src = e.target.result;
+    };
+    reader.onerror = function() { reject(new Error("File read failed")); };
+    reader.readAsDataURL(file);
+  });
+}
+
+function findBestMasterMedMatch(rawName) {
+  var q = String(rawName || "").trim().toLowerCase();
+  if (!q) return "";
+  var exact = mData.find(function(x) { return String(x.name || "").trim().toLowerCase() === q; });
+  if (exact) return exact.name;
+  var sub = mData.find(function(x) {
+    var nm = String(x.name || "").trim().toLowerCase();
+    return nm.length >= 3 && (nm.indexOf(q) > -1 || q.indexOf(nm) > -1);
+  });
+  if (sub) return sub.name;
+  var firstWord = q.split(/\s+/)[0];
+  if (firstWord && firstWord.length >= 4) {
+    var fw = mData.find(function(x) { return String(x.name || "").trim().toLowerCase().indexOf(firstWord) > -1; });
+    if (fw) return fw.name;
+  }
+  return "";
+}
+
+async function callGeminiVisionApi(base64Jpeg, promptText) {
+  var apiKey = getSavedAiApiKey();
+  if (!apiKey) throw new Error("Gemini API key set nahi hai.");
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey);
+  var body = {
+    contents: [{
+      parts: [
+        { text: promptText },
+        { inline_data: { mime_type: "image/jpeg", data: base64Jpeg } }
+      ]
+    }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: "application/json"
+    }
+  };
+  var resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  var data = await resp.json();
+  if (!resp.ok || data.error) {
+    var msg = (data && data.error && data.error.message) ? data.error.message : ("HTTP " + resp.status);
+    throw new Error(msg);
+  }
+  var rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || "";
+  var cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+  return JSON.parse(cleaned);
+}
+
+async function handleAiPhotoSelected(inp) {
+  if (!inp.files || !inp.files[0]) return;
+  var file = inp.files[0];
+  var statusBox = document.getElementById("aiScanStatusBox");
+  var stArea = document.getElementById("stArea");
+
+  if (activeAiScanMode === "supplier" && statusBox) {
+    statusBox.style.display = "block";
+    statusBox.innerHTML = "<div class='alert-box alert-info'>🤖 AI bill padh raha hai... kripya 3-5 second rukhein...</div>";
+  } else if (stArea) {
+    stArea.innerHTML = "<div class='alert-box alert-info'>🤖 AI prescription padh raha hai... kripya 3-5 second rukhein...</div>";
+  }
+
+  try {
+    var b64 = await compressImageToBase64(file, 1280, 0.78);
+    var medNamesSample = (mData || []).slice(0, 60).map(function(x) { return x.name; }).join(", ");
+
+    if (activeAiScanMode === "supplier") {
+      var supPrompt = "You are a pharmacy billing OCR assistant. Extract details from this Indian medicine supplier invoice image. Return ONLY valid JSON with this exact schema: " +
+        "{"billNo":"string","date":"YYYY-MM-DD or empty","items":[{"medName":"string","qty":number,"freeQty":number,"batch":"string","expiry":"MM/YYYY","mrp":number,"amount":number}]}. " +
+        "Match medName to the closest name from this clinic inventory list if possible: [" + medNamesSample + "]. " +
+        "For expiry always format as MM/YYYY (e.g. 08/2028). For amount use the final line total incl. GST if shown.";
+
+      var res = await callGeminiVisionApi(b64, supPrompt);
+      applyAiSupplierBill(res);
+      if (statusBox) {
+        statusBox.innerHTML = "<div class='alert-box alert-info'>✅ AI Scan Complete! Details auto-fill ho gayi hain — save karne se pehle 1 baar check kar lein.</div>";
+      }
+    } else {
+      var rxPrompt = "You are a medical prescription OCR assistant for an ENT clinic in India. Extract patient name and prescribed medicines from this prescription photo. Return ONLY valid JSON with this exact schema: " +
+        "{"patientName":"string","mobile":"string","items":[{"medName":"string","strips":number,"looseTabs":number}]}. " +
+        "Match medName to the closest name from this clinic inventory list if possible: [" + medNamesSample + "]. " +
+        "If strips/qty is unclear, set strips: 1, looseTabs: 0.";
+
+      var rxRes = await callGeminiVisionApi(b64, rxPrompt);
+      applyAiPrescription(rxRes);
+      if (stArea) {
+        stArea.innerHTML = "<div class='alert-box alert-info'>✅ AI Prescription Scan Complete! Naam aur medicines check karke Preview Bill dabayein.</div>";
+      }
+    }
+  } catch (err) {
+    var errHtml = "<div class='alert-box alert-err'>❌ AI Scan Error: " + err.message + "<br><span style='font-size:0.75rem;'>Tip: Agar API key invalid dikhaye to 🔑 Key mein Google AI Studio (AIzaSy...) wali key daalein.</span></div>";
+    if (activeAiScanMode === "supplier" && statusBox) statusBox.innerHTML = errHtml;
+    else if (stArea) stArea.innerHTML = errHtml;
+    else alert("AI Scan Error: " + err.message);
+  }
+}
+
+function applyAiSupplierBill(data) {
+  if (!data) return;
+  if (data.billNo && document.getElementById("inBillNo")) {
+    document.getElementById("inBillNo").value = String(data.billNo).trim();
+    checkDuplicateBillNo();
+  }
+  if (data.date && /^\d{4}-\d{2}-\d{2}$/.test(data.date) && document.getElementById("inDate")) {
+    document.getElementById("inDate").value = data.date;
+  }
+  var items = Array.isArray(data.items) ? data.items : [];
+  if (!items.length) return;
+
+  document.getElementById("multiStockRows").innerHTML = "";
+  stockInRowCount = 0;
+
+  items.forEach(function(it) {
+    addMultiStockRow();
+    var row = document.getElementById("siRow_" + stockInRowCount);
+    if (!row) return;
+    var matched = findBestMasterMedMatch(it.medName);
+    var medSel = row.querySelector(".si-med");
+    if (medSel && matched) {
+      medSel.value = matched;
+      onStockInMedSelected(medSel);
+    }
+    if (it.qty && row.querySelector(".si-qty")) row.querySelector(".si-qty").value = Math.round(parseFloat(it.qty) || 0);
+    if (it.freeQty && row.querySelector(".si-free")) row.querySelector(".si-free").value = Math.round(parseFloat(it.freeQty) || 0);
+    if (it.batch && row.querySelector(".si-batch")) row.querySelector(".si-batch").value = String(it.batch).trim();
+    if (it.expiry && row.querySelector(".si-expiry")) row.querySelector(".si-expiry").value = String(it.expiry).trim();
+    if (it.mrp && row.querySelector(".si-mrp")) row.querySelector(".si-mrp").value = parseFloat(it.mrp) || "";
+    if (it.amount && row.querySelector(".si-amt")) row.querySelector(".si-amt").value = parseFloat(it.amount) || "";
+    recalcStockInRowMetrics(medSel);
+  });
+}
+
+function applyAiPrescription(data) {
+  if (!data) return;
+  if (data.patientName && document.getElementById("pNm")) {
+    document.getElementById("pNm").value = String(data.patientName).trim();
+    autoCapitalizePatientName();
+  }
+  if (data.mobile && document.getElementById("pMb")) {
+    document.getElementById("pMb").value = String(data.mobile).replace(/[^0-9]/g, "").slice(-10);
+    onPatientMobileInput();
+  }
+  var items = Array.isArray(data.items) ? data.items : [];
+  if (!items.length) return;
+
+  document.getElementById("mList").innerHTML = "";
+  rCount = 0;
+  items.forEach(function(it) {
+    var matched = findBestMasterMedMatch(it.medName) || String(it.medName || "").trim();
+    if (!matched) return;
+    aRow();
+    var row = document.getElementById("r_" + rCount);
+    if (row) {
+      row.querySelector(".sm-input").value = matched;
+      onM(rCount);
+      if (it.strips !== undefined && row.querySelector(".sstrip")) row.querySelector(".sstrip").value = String(Math.min(30, Math.max(0, parseInt(it.strips, 10) || 0)));
+      if (it.looseTabs !== undefined && row.querySelector(".stab")) row.querySelector(".stab").value = String(Math.min(30, Math.max(0, parseInt(it.looseTabs, 10) || 0)));
+      cRow(rCount);
+    }
+  });
+  if (!rCount) aRow();
+  cTot();
+  saveDraftBill();
+}

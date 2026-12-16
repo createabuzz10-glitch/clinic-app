@@ -267,9 +267,10 @@
     <!-- TAB 2: NEW BILL -->
     <div id="vB" style="display:none;">
       <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
-        <button type="button" class="mini-btn" style="background:#2563eb;flex:1;" onclick="duplicateLastBill()">📋 Duplicate Last Bill</button>
-        <button type="button" class="mini-btn" style="background:#d97706;flex:1;" onclick="holdCurrentBill()">⏸️ Hold / Park Bill</button>
-        <button type="button" class="mini-btn" style="background:#7c3aed;" onclick="openBarcodeScanner('bill')">📷 Scan</button>
+        <button type="button" class="mini-btn" style="background:#2563eb;flex:1;" onclick="duplicateLastBill()">📋 Duplicate Last</button>
+        <button type="button" class="mini-btn" style="background:#d97706;flex:1;" onclick="holdCurrentBill()">⏸️ Hold Bill</button>
+        <button type="button" class="mini-btn" style="background:#7c3aed;" onclick="openBarcodeScanner('bill')">📷 QR</button>
+        <button type="button" class="mini-btn" style="background:linear-gradient(135deg,#059669,#0284c7);" onclick="triggerAiPhotoScan('rx')">🤖 AI Rx Scan</button>
       </div>
       <div id="heldBillsBar" style="display:none;margin-bottom:8px;background:var(--surface-box);border:1.5px solid var(--warning);border-radius:10px;padding:6px 8px;"></div>
       <div class="g2">
@@ -470,6 +471,11 @@
       </div>
 
       <div id="panelNew">
+        <div style="display:flex;gap:6px;margin-bottom:8px;">
+          <button type="button" class="bsub" style="margin-top:0;padding:10px;font-size:0.9rem;background:linear-gradient(135deg,#059669,#0284c7);" onclick="triggerAiPhotoScan('supplier')">🤖 AI Scan Supplier Bill Photo (Auto-Fill)</button>
+          <button type="button" class="btn-sec" style="padding:8px 10px;white-space:nowrap;" onclick="openAiKeyModal()" title="Set Gemini API Key">🔑 Key</button>
+        </div>
+        <div id="aiScanStatusBox" style="display:none;margin-bottom:8px;"></div>
         <div class="g2">
           <div><label>📅 Date (YYYY-MM-DD):</label><input type="date" id="inDate"></div>
           <div>
@@ -742,6 +748,27 @@
       <video id="scannerVideo" autoplay playsinline style="width:100%;max-height:260px;border-radius:10px;background:#000;"></video>
       <div id="scannerStatus" style="font-size:0.82rem;font-weight:700;margin-top:6px;color:var(--text-muted);">Camera starting...</div>
       <button type="button" class="bsub" style="background:#64748b;margin-top:10px;" onclick="closeBarcodeScanner()">✖ Close Scanner</button>
+    </div>
+  </div>
+
+
+  <!-- HIDDEN INPUT FOR AI PHOTO SCAN -->
+  <input type="file" id="aiPhotoInput" accept="image/*" capture="environment" style="display:none;" onchange="handleAiPhotoSelected(this)">
+
+  <!-- GEMINI AI API KEY MODAL (Stored locally on phone, never hardcoded in GitHub) -->
+  <div class="modal-overlay" id="aiKeyModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);">🤖 Gemini AI Scan Setup</h3>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeAiKeyModal()">✖</button>
+      </div>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin:0 0 8px 0;">Apni Gemini API key yahan paste karein. Ye sirf aapke phone mein save hogi (GitHub par public nahi hogi).</p>
+      <label style="margin-top:0;">🔑 Gemini API Key:</label>
+      <input type="password" id="aiApiKeyInput" placeholder="AIzaSy... ya apni Gemini API key paste karein">
+      <div style="display:flex;gap:6px;margin-top:10px;">
+        <button type="button" class="bsub btn-grn" style="margin:0;padding:10px;" onclick="saveAiApiKey()">💾 Save Key</button>
+        <button type="button" class="btn-sec" style="padding:10px;" onclick="clearAiApiKey()">🗑️ Clear</button>
+      </div>
     </div>
   </div>
 
