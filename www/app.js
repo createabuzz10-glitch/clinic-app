@@ -1745,7 +1745,10 @@ function addMultiStockRow() {
   div.className = "ibox";
   div.id = "siRow_" + stockInRowCount;
   div.innerHTML = (stockInRowCount > 1 ? "<button type='button' class='bdel' onclick='delMultiStockRow(" + stockInRowCount + ")'>×</button>" : "") +
-    "<label style='margin-top:0;'>💊 Medicine Name (Col B):</label>" +
+    "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;'>" +
+      "<label style='margin-top:0;'>💊 Medicine Name (Col B):</label>" +
+      "<button type='button' class='mini-btn' style='background:#7c3aed;padding:4px 9px;' onclick='openBarcodeScanner(\"stockin\", " + stockInRowCount + ")'>📷 Scan Strip QR</button>" +
+    "</div>" +
     "<select class='si-med' onchange='onStockInMedSelected(this)'><option value=''>-- Select medicine --</option></select>" +
     "<label style='margin-top:6px;'>🏢 Company and MR (Col L — Auto-Fill + Editable, blank uses Sheet XLOOKUP):</label>" +
     "<input type='text' class='si-mr' placeholder='Auto-filled if known or edit/type MR (Company)' oninput='updateNewStockTxnPreview()'>" +
@@ -3361,13 +3364,119 @@ function importLocalBackupJson(inp) {
   reader.readAsText(inp.files[0]);
 }
 
-// Barcode / QR Scanner (Feature 12)
+// Barcode / QR Scanner (Feature 12 — Stock, Bill & Stock-In Auto-Fill)
 var scannerStream = null;
 var scannerTarget = "tSrch";
+var scannerStockInRowId = null;
 var scannerInterval = null;
 
-async function openBarcodeScanner(target) {
+function parseMedicineQrData(rawText) {
+  var txt = String(rawText || "").trim();
+  var low = txt.toLowerCase();
+  var compact = low.replace(/[^a-z0-9]/g, "");
+  var res = { medName: "", batch: "", expiry: "", mrp: "" };
+
+  // 1. Match Medicine Name from mData (exact substring or strong word match)
+  var matchedMed = mData.find(function(x) {
+    var nm = String(x.name || "").trim().toLowerCase();
+    return nm.length >= 3 && low.indexOf(nm) > -1;
+  });
+  if (!matchedMed) {
+    // Try matching first word of medicine name if >= 4 chars
+    matchedMed = mData.find(function(x) {
+      var firstW = String(x.name || "").trim().toLowerCase().split(/\s+/)[0];
+      return firstW.length >= 4 && low.indexOf(firstW) > -1;
+    });
+  }
+  if (!matchedMed) {
+    // Fallback: match by existing batch in mData
+    matchedMed = mData.find(function(x) {
+      var b = String(x.batch || "").trim().toLowerCase();
+      var bc = b.replace(/[^a-z0-9]/g, "");
+      return b.length >= 3 && (low.indexOf(b) > -1 || (bc.length >= 3 && compact.indexOf(bc) > -1));
+    });
+  }
+  if (matchedMed) res.medName = matchedMed.name;
+
+  // 2. Extract Batch No. (Labeled text or GS1 (10))
+  var bMatch = txt.match(/(?:batch\s*(?:no\.?|num\.?|#)?|b\.?\s*no\.?|lot\s*(?:no\.?)?)\s*[:\-=]?\s*([A-Za-z0-9\-\/]{3,20})/i);
+  if (bMatch && bMatch[1]) {
+    res.batch = bMatch[1].trim();
+  } else {
+    var gs1Batch = txt.match(/\(10\)([A-Za-z0-9\-]{3,20})/);
+    if (gs1Batch && gs1Batch[1]) res.batch = gs1Batch[1].trim();
+  }
+
+  // 3. Extract Expiry Date and normalize to MM/YYYY
+  var monthMap = { jan:"01", feb:"02", mar:"03", apr:"04", may:"05", jun:"06", jul:"07", aug:"08", sep:"09", oct:"10", nov:"11", dec:"12" };
+  var expMatch = txt.match(/(?:exp(?:iry)?\s*(?:date|dt\.?)?)\s*[:\-=]?\s*([0-9]{1,2}[\/\-\.][0-9]{2,4}|[A-Za-z]{3,9}[\s\-\/\.]*[0-9]{2,4})/i);
+  if (expMatch && expMatch[1]) {
+    var rawExp = expMatch[1].trim();
+    var mNum = rawExp.match(/^(\d{1,2})[\/\-\.](\d{2,4})$/);
+    if (mNum) {
+      var mm = mNum[1].padStart(2, "0");
+      var yy = mNum[2].length === 2 ? ("20" + mNum[2]) : mNum[2];
+      res.expiry = mm + "/" + yy;
+    } else {
+      var mWord = rawExp.match(/^([A-Za-z]{3})[A-Za-z]*[\s\-\/\.]*(\d{2,4})$/);
+      if (mWord && monthMap[mWord[1].toLowerCase()]) {
+        var yy2 = mWord[2].length === 2 ? ("20" + mWord[2]) : mWord[2];
+        res.expiry = monthMap[mWord[1].toLowerCase()] + "/" + yy2;
+      }
+    }
+  } else {
+    // Check GS1 (17)YYMMDD
+    var gs1Exp = txt.match(/\(17\)(\d{2})(\d{2})\d{2}/);
+    if (gs1Exp) res.expiry = gs1Exp[2] + "/20" + gs1Exp[1];
+  }
+
+  // 4. Extract MRP
+  var mrpMatch = txt.match(/(?:m\.?r\.?p\.?|price)\s*[:\-=]?\s*(?:rs\.?|inr|₹)?\s*([0-9]+(?:\.[0-9]{1,2})?)/i);
+  if (mrpMatch && mrpMatch[1]) {
+    res.mrp = mrpMatch[1].trim();
+  }
+
+  return res;
+}
+
+function fillStockInRowFromQr(rowId, rawVal) {
+  var row = document.getElementById("siRow_" + rowId) || document.querySelector("#multiStockRows .ibox");
+  if (!row) return;
+  var parsed = parseMedicineQrData(rawVal);
+  var filled = [];
+
+  if (parsed.medName) {
+    var medSel = row.querySelector(".si-med");
+    if (medSel) {
+      medSel.value = parsed.medName;
+      onStockInMedSelected(medSel);
+      filled.push("Medicine: " + parsed.medName);
+    }
+  }
+  if (parsed.batch) {
+    var bInp = row.querySelector(".si-batch");
+    if (bInp) { bInp.value = parsed.batch; filled.push("Batch: " + parsed.batch); }
+  }
+  if (parsed.expiry) {
+    var eInp = row.querySelector(".si-expiry");
+    if (eInp) { eInp.value = parsed.expiry; filled.push("Expiry: " + parsed.expiry); }
+  }
+  if (parsed.mrp) {
+    var mInp = row.querySelector(".si-mrp");
+    if (mInp) { mInp.value = parsed.mrp; filled.push("MRP: ₹" + parsed.mrp); }
+  }
+  recalcStockInRowMetrics(row.querySelector(".si-med"));
+
+  if (filled.length) {
+    alert("✅ QR Scan Auto-Filled:\n• " + filled.join("\n• ") + "\n\nBaaki details (Qty, Bill Amount) manually bhar lein.");
+  } else {
+    alert("Scanned QR:\n" + rawVal + "\n\n(Is QR mein standard Medicine/Batch/Expiry/MRP text nahi mila)");
+  }
+}
+
+async function openBarcodeScanner(target, rowId) {
   scannerTarget = target || "tSrch";
+  scannerStockInRowId = rowId || null;
   document.getElementById("scannerModal").style.display = "flex";
   var st = document.getElementById("scannerStatus");
   if (!("BarcodeDetector" in window)) {
@@ -3386,12 +3495,25 @@ async function openBarcodeScanner(target) {
         if (codes && codes.length) {
           var val = codes[0].rawValue || "";
           closeBarcodeScanner();
+          if (scannerTarget === "stockin") {
+            fillStockInRowFromQr(scannerStockInRowId, val);
+            return;
+          }
+          var cleanVal = String(val || "").trim().toLowerCase();
+          var compactVal = cleanVal.replace(/[^a-z0-9]/g, "");
+          var match = mData.find(function(x) {
+            var b = String(x.batch || "").trim().toLowerCase();
+            var bCompact = b.replace(/[^a-z0-9]/g, "");
+            if (b.length >= 3 && (cleanVal.indexOf(b) > -1 || (bCompact.length >= 3 && compactVal.indexOf(bCompact) > -1))) return true;
+            var nm = String(x.name || "").trim().toLowerCase();
+            if (nm.length >= 3 && (cleanVal.indexOf(nm) > -1 || nm.indexOf(cleanVal) > -1)) return true;
+            return false;
+          });
           if (scannerTarget === "bill") {
-            var match = mData.find(function(x) { return String(x.batch || "").toLowerCase() === val.toLowerCase() || (x.name || "").toLowerCase().indexOf(val.toLowerCase()) > -1; });
             if (match) quickAddToBill(match.name);
-            else alert("Scanned: " + val + " (Master stock mein match nahi mila)");
+            else alert("Scanned: " + val + "\n(Master stock mein match nahi mila)");
           } else {
-            document.getElementById("tSrch").value = val;
+            document.getElementById("tSrch").value = match ? match.name : val;
             fStock();
           }
         }
