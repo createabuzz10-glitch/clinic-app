@@ -73,7 +73,7 @@
     .draft-banner { display: none; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; border-radius: 8px; padding: 7px 10px; margin-bottom: 8px; font-size: 0.79rem; font-weight: 700; justify-content: space-between; align-items: center; gap: 6px; }
 
     .tabs { display: flex; gap: 4px; margin-bottom: 10px; background: var(--surface-soft); padding: 4px; border-radius: 12px; border: 1px solid var(--border-color); }
-    .tab { flex: 1; padding: 10px 2px; border: none; border-radius: 9px; font-weight: 800; font-size: 0.86rem; background: transparent; color: var(--text-muted); cursor: pointer; text-align: center; transition: all 0.2s ease; }
+    .tab { flex: 1; padding: 10px 2px; border: none; border-radius: 9px; font-weight: 800; font-size: 0.8rem; background: transparent; color: var(--text-muted); cursor: pointer; text-align: center; transition: all 0.2s ease; }
     .tab.active { background: var(--primary); color: #ffffff; box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35); }
     label { font-size: 0.86rem; font-weight: 700; display: block; margin-top: 8px; color: var(--text-main); }
     input, select, textarea { width: 100%; padding: 10px 11px; border: 2px solid var(--border-color); border-radius: 10px; font-size: 1rem; background: var(--surface-box); margin-top: 3px; color: var(--text-main); font-weight: 600; }
@@ -147,7 +147,7 @@
 <body>
   <div id="ptrBanner" class="ptr-banner">⬇️ Pull down to refresh</div>
   <div class="main-container" id="mainContainer">
-    <div class="app-header">
+    <div class="app-header" id="appHeaderBox">
       <h2>🏥 MAHAJAN E.N.T. CLINIC</h2>
       <p>Smart Mobile Stock & Billing Portal</p>
       <div class="theme-bar" style="flex-wrap:wrap;">
@@ -180,6 +180,7 @@
         <button type="button" class="btn-sec" style="padding:5px 8px;font-size: 0.79rem;" onclick="pullRefreshCurrentTab()">⬇️ Refresh</button>
         <button type="button" class="btn-sec" id="btnCompactToggle" style="padding:5px 8px;font-size: 0.79rem;" onclick="toggleCompactMode()">📐 Compact: OFF</button>
         <button type="button" class="btn-sec" id="btnFontScaleToggle" style="padding:5px 8px;font-size: 0.79rem;" onclick="cycleFontScale()">🔤 Font: Normal</button>
+        <button type="button" class="btn-sec" id="btnUpdateApp" style="padding:5px 8px;font-size: 0.79rem;background:#2563eb;color:#ffffff;border-color:#2563eb;" onclick="hardUpdateApp()">⚡ Update App</button>
       </div>
     </div>
 
@@ -202,6 +203,7 @@
     <div class="tabs">
       <button type="button" class="tab active" id="bS" onclick="swTab('s')">📦 Stock</button>
       <button type="button" class="tab" id="bB" onclick="swTab('b')">🧾 New Bill</button>
+      <button type="button" class="tab" id="bH" onclick="swTab('h')">📜 History</button>
       <button type="button" class="tab" id="bR" onclick="swTab('r')">↩️ Return</button>
       <button type="button" class="tab" id="bI" onclick="swTab('i')">📥 Stock Log</button>
     </div>
@@ -235,8 +237,8 @@
     <!-- TAB 2: NEW BILL -->
     <div id="vB" style="display:none;">
       <div class="g2">
-        <div><label>Receipt No:</label><input type="text" id="rNo" readonly style="background:var(--surface-soft);font-weight:bold;"></div>
-        <div><label>Date (IST):</label><input type="date" id="pD" onchange="saveDraftBill()"></div>
+        <div><label style="margin-top:0;">Receipt No:</label><input type="text" id="rNo" readonly style="background:var(--surface-soft);font-weight:bold;"></div>
+        <div><label style="margin-top:0;">Date (IST):</label><input type="date" id="pD" onchange="saveDraftBill()"></div>
       </div>
 
       <label style="color:#059669;">📱 Patient WhatsApp Mobile No:</label>
@@ -280,13 +282,6 @@
         <option value="Gaurav">Dr. Gaurav Mahajan</option>
         <option value="Jasjyot">Dr. Jasjyot Kaur</option>
       </select>
-
-      <label style="margin-top:8px;color:var(--primary);">⚡ Quick Medicine Kits (1-Tap):</label>
-      <div class="chip-row" id="quickKitsRow">
-        <button type="button" class="chip" onclick="applyMedicineKit('ear')">🦻 Ear Care Kit</button>
-        <button type="button" class="chip" onclick="applyMedicineKit('throat')">🗣️ Throat & Cold Kit</button>
-        <button type="button" class="chip" onclick="applyMedicineKit('sinus')">👃 Sinus & Allergy Kit</button>
-      </div>
 
       <label style="margin-top:8px;color:var(--primary);">💊 Medicines (Strips + Loose Tablets):</label>
       <datalist id="medDatalist"></datalist>
@@ -358,10 +353,13 @@
       <button type="button" class="bsub" id="bPreview" onclick="openBillPreview()">📄 Preview Bill</button>
       <button type="button" class="bsub" style="background:linear-gradient(135deg,#0f766e 0%,#14b8a6 100%);" onclick="openPaymentQrModal()">📲 Show UPI Payment QR</button>
       <div id="stArea" style="margin-top:8px;text-align:center;"></div>
-      <div id="billsLogBox" style="margin-top:14px;"></div>
     </div>
 
-    
+    <!-- TAB 3: BILL HISTORY -->
+    <div id="vH" style="display:none;">
+      <div id="billsLogBox" style="margin-top:4px;"></div>
+    </div>
+
     <!-- TAB 4: INVOICE MEDICINE RETURN -->
     <div id="vR" style="display:none;">
       <div class="scard" style="border-left-color:#ea580c;">
@@ -402,7 +400,7 @@
       </div>
     </div>
 
-    <!-- TAB 3: STOCK LOG -->
+    <!-- TAB 5: STOCK LOG -->
     <div id="vI" style="display:none;">
       <div class="sub-tabs">
         <button type="button" class="sbtn active" id="subNew" onclick="swSub('new')">+ New Stock In</button>
@@ -464,10 +462,8 @@
           <input type="hidden" id="updRowNumber">
           <input type="hidden" id="updBaseTxnPattern">
           <div style="font-size: 0.93rem;font-weight:bold;color:var(--text-main);" id="updHead"></div>
-          <div style="font-size: 0.79rem;color:var(--text-muted);margin-bottom:8px;font-weight:600;" id="updSub">
-            
-          </div><div id="updMatchedRowsBox" style="margin-bottom:8px;"></div>
-          
+          <div style="font-size: 0.79rem;color:var(--text-muted);margin-bottom:8px;font-weight:600;" id="updSub"></div>
+          <div id="updMatchedRowsBox" style="margin-bottom:8px;"></div>
 
           <label>💰 Bill Status:</label>
           <select id="updBillStatus" onchange="updateMergedTxnPreview()">

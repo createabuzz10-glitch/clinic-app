@@ -28,6 +28,19 @@ var unpaidBillsCache = [];
 // ==========================================
 // 1. 20 THEMES + OFFLINE + DRAFT + COUNTERS
 // ==========================================
+
+async function hardUpdateApp() {
+  var btn = document.getElementById("btnUpdateApp");
+  if (btn) btn.textContent = "⏳ Updating...";
+  try {
+    if ("caches" in window) {
+      var keys = await caches.keys();
+      await Promise.all(keys.map(function(k) { return caches.delete(k); }));
+    }
+  } catch (e) {}
+  window.location.replace(window.location.origin + window.location.pathname + "?v=" + Date.now());
+}
+
 function applyTheme(themeName) {
   var name = themeName || "default-light";
   if (name === "default-light") {
@@ -348,9 +361,9 @@ function renderFilteredStock() {
     var isExp = isExpiringSoonOrExpired(m);
 
     if (currentStockFilter === "low") {
-      if (!isLow) continue;
+      if (isDisc || !isLow) continue;
     } else if (currentStockFilter === "expiring") {
-      if (!isExp) continue;
+      if (isDisc || !isExp) continue;
     } else if (currentStockFilter === "out") {
       if (!isSoldOut) continue;
     } else {
@@ -623,6 +636,14 @@ function onM(id, preferredBatch) {
     var chosen = fefo || matches[0];
     var isDisc = (chosen.discontinue && chosen.discontinue.toString().toLowerCase() === 'yes');
     infoDiv.textContent = "🏷️ Batch: " + (chosen.batch || "-") + " | 📅 Exp: " + (chosen.expiry || "-") + " | 💰 MRP: " + (chosen.mrp || "-") + (chosen.tabs > 1 ? " | " + chosen.tabs + " Tab/Strip" : "") + (isDisc ? " [Discontinued]" : "");
+    var tabsPerUnit = parseFloat(chosen.tabs || 1) || 1;
+    var stripSel = r.querySelector(".sstrip");
+    var tabSel = r.querySelector(".stab");
+    if (tabsPerUnit <= 1) {
+      if (stripSel && stripSel.value === "0" && (!tabSel || tabSel.value === "0")) {
+        stripSel.value = "1";
+      }
+    }
   } else {
     batchSel.innerHTML = "<option value=''>-- No batch --</option>";
     infoDiv.textContent = "";
@@ -1057,6 +1078,14 @@ function openBillPreview() {
   var retAmt = getReturnsTotal();
   var discPct = getActiveDiscountPct();
 
+  var calcMedTotal = its.reduce(function(sum, x) { return sum + (parseFloat(x.amount || 0) || 0); }, 0);
+  var calcBaseMed = Math.max(0, calcMedTotal - retAmt);
+  var calcDisc = calcBaseMed * (discPct / 100);
+  var calcNetMed = calcBaseMed - calcDisc;
+  var calcRawGrand = calcNetMed + consultVal + extraAmt;
+  var calcFinalGrand = roundOffEnabled ? Math.round(calcRawGrand) : calcRawGrand;
+  var calcRoundOffDiff = roundOffEnabled ? Number((calcFinalGrand - calcRawGrand).toFixed(2)) : 0;
+
   currentBillPayload = {
     recNo: document.getElementById("rNo").value,
     date: document.getElementById("pD").value,
@@ -1069,6 +1098,9 @@ function openBillPreview() {
     discountPct: discPct,
     returnAmount: retAmt,
     roundOff: roundOffEnabled,
+    rawGrand: Number(calcRawGrand.toFixed(2)),
+    roundOffDiff: calcRoundOffDiff,
+    grandTotal: Number(calcFinalGrand.toFixed(2)),
     consultAmount: consultVal,
     extraName: extraName,
     extraAmount: extraAmt,
@@ -1276,6 +1308,7 @@ function loadBillFromLog(index) {
     }
   });
   cTot();
+  swTab("b");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1334,12 +1367,23 @@ function sendWhatsAppNow(mobileNum, pdfUrl, fileId, recNo, patientName, grandTot
 function swTab(t) {
   document.getElementById("vS").style.display = (t === "s" ? "block" : "none");
   document.getElementById("vB").style.display = (t === "b" ? "block" : "none");
+  document.getElementById("vH").style.display = (t === "h" ? "block" : "none");
   document.getElementById("vR").style.display = (t === "r" ? "block" : "none");
   document.getElementById("vI").style.display = (t === "i" ? "block" : "none");
   document.getElementById("bS").className = "tab " + (t === "s" ? "active" : "");
   document.getElementById("bB").className = "tab " + (t === "b" ? "active" : "");
+  document.getElementById("bH").className = "tab " + (t === "h" ? "active" : "");
   document.getElementById("bR").className = "tab " + (t === "r" ? "active" : "");
   document.getElementById("bI").className = "tab " + (t === "i" ? "active" : "");
+
+  // Keep New Bill screen clean & distraction-free by hiding top header & counters
+  var hdr = document.getElementById("appHeaderBox");
+  var cnt = document.getElementById("todayCounterBar");
+  var hideTop = (t === "b");
+  if (hdr) hdr.style.display = hideTop ? "none" : "block";
+  if (cnt) cnt.style.display = hideTop ? "none" : "grid";
+
+  if (t === "h") renderBillsLog();
   if (t === "r") populateReturnInvoiceDropdown();
   if (t === "i" && document.getElementById("panelDues").style.display !== "none") loadUnpaidDues();
 }
@@ -2611,8 +2655,22 @@ function closePaymentQrModal() {
   document.getElementById("qrModal").style.display = "none";
 }
 
+function syncPaymentFromQr(accKey) {
+  var pmSel = document.getElementById("payModeSel");
+  var ptSel = document.getElementById("paidToSel");
+  if (pmSel && pmSel.value !== "Split") {
+    pmSel.value = "Online";
+    onPaymentModeChange();
+  }
+  if (ptSel && accKey) {
+    ptSel.value = accKey;
+  }
+  saveDraftBill();
+}
+
 function renderDynamicUpiQr() {
   var accKey = document.getElementById("qrAccountSel").value;
+  syncPaymentFromQr(accKey);
   var account = UPI_ACCOUNTS[accKey] || UPI_ACCOUNTS["HUF"];
   var amount = parseFloat(document.getElementById("qrAmountInput").value) || 0;
   var qrBox = document.getElementById("upiQrBox");
