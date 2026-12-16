@@ -3630,7 +3630,7 @@ function findBestMasterMedMatch(rawName) {
 async function callGeminiVisionApi(base64Jpeg, promptText) {
   var apiKey = getSavedAiApiKey();
   if (!apiKey) throw new Error("Gemini API key set nahi hai.");
-  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey);
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(apiKey);
   var body = {
     contents: [{
       parts: [
