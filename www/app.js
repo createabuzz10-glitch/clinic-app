@@ -41,7 +41,7 @@ async function hardUpdateApp() {
   window.location.replace(window.location.origin + window.location.pathname + "?v=" + Date.now());
 }
 
-function applyTheme(themeName) {
+function applyTheme(themeName, skipCloudPush) {
   var name = themeName || "default-light";
   if (name === "default-light") {
     document.documentElement.removeAttribute("data-theme");
@@ -51,6 +51,7 @@ function applyTheme(themeName) {
   var sel = document.getElementById("themeSel");
   if (sel && sel.value !== name) sel.value = name;
   try { localStorage.setItem("mahajan_theme", name); } catch (e) {}
+  if (!skipCloudPush) pushSettingsToCloud();
 }
 
 function updateSyncStatus(syncLabel) {
@@ -1682,6 +1683,7 @@ function saveLatestPaidTxnPattern(mrName, fullTxnStr, medNames) {
       localStorage.setItem("mahajan_med_paid_txn", JSON.stringify(medMap));
     }
   } catch (e) {}
+  pushSettingsToCloud();
 }
 
 function buildMergedTransactionNo(newUtr, mrName, basePattern, medName) {
@@ -2512,6 +2514,7 @@ window.onload = function() {
   renderHeldBillsBar();
   renderOfflineQueueBanner();
   checkAuditReminder();
+  syncSettingsFromCloud();
 };
 
 
@@ -3047,6 +3050,7 @@ function setCustomMinStock(medName) {
     map[medName] = num;
     localStorage.setItem("mahajan_custom_min_stock", JSON.stringify(map));
     renderFilteredStock();
+    pushSettingsToCloud();
   } catch (e) {}
 }
 
@@ -3078,6 +3082,7 @@ function getMrPhone(mrName) {
 function openMrContactsModal() {
   document.getElementById("mrContactsModal").style.display = "flex";
   renderMrContactsList();
+  pushSettingsToCloud();
 }
 
 function closeMrContactsModal() {
@@ -3095,6 +3100,7 @@ function saveMrContact() {
   document.getElementById("mcNameInput").value = "";
   document.getElementById("mcPhoneInput").value = "";
   renderMrContactsList();
+  pushSettingsToCloud();
 }
 
 function deleteMrContact(nm) {
@@ -3264,6 +3270,7 @@ function closeAuditModal() {
 function saveAuditReminderDay() {
   var val = document.getElementById("auditReminderDaySel").value;
   localStorage.setItem("mahajan_audit_reminder_day", val);
+  pushSettingsToCloud();
   document.getElementById("auditReminderSavedMsg").textContent = val ? ("✓ Reminder set: Har mahine ki " + val + " tareekh") : "✓ Reminder turned off";
   checkAuditReminder();
 }
@@ -3867,4 +3874,61 @@ function applyAiPrescription(data) {
   if (!rCount) aRow();
   cTot();
   saveDraftBill();
+}
+
+
+// ==========================================
+// 13. CLOUD AUTO-SYNC FOR APP SETTINGS (GOOGLE SHEET App_Settings TAB)
+// ==========================================
+var CLOUD_SYNC_KEYS = [
+  "mahajan_mr_contacts",
+  "mahajan_custom_min_stock",
+  "mahajan_audit_reminder_day",
+  "mahajan_mr_paid_txn",
+  "mahajan_med_paid_txn",
+  "mahajan_stock_med_meta",
+  "mahajan_stock_rates",
+  "mahajan_theme",
+  "mahajan_compact_mode",
+  "mahajan_font_scale_idx"
+];
+
+var _cloudPushTimer = null;
+function pushSettingsToCloud() {
+  if (!navigator.onLine) return;
+  clearTimeout(_cloudPushTimer);
+  _cloudPushTimer = setTimeout(function() {
+    var payload = {};
+    CLOUD_SYNC_KEYS.forEach(function(k) {
+      var v = localStorage.getItem(k);
+      if (v !== null) payload[k] = v;
+    });
+    callApi("saveAppSettings", payload).catch(function() {});
+  }, 800);
+}
+
+function syncSettingsFromCloud() {
+  if (!navigator.onLine) return;
+  callApi("fetchAppSettings", null)
+    .then(function(data) {
+      if (!data || typeof data !== "object") return;
+      var updated = false;
+      CLOUD_SYNC_KEYS.forEach(function(k) {
+        if (data[k] !== undefined && data[k] !== null && data[k] !== "") {
+          if (localStorage.getItem(k) !== String(data[k])) {
+            localStorage.setItem(k, String(data[k]));
+            updated = true;
+          }
+        }
+      });
+      if (updated) {
+        try {
+          var savedTheme = localStorage.getItem("mahajan_theme") || "default-light";
+          applyTheme(savedTheme, true);
+          renderFilteredStock();
+          checkAuditReminder();
+        } catch (e) {}
+      }
+    })
+    .catch(function() {});
 }
