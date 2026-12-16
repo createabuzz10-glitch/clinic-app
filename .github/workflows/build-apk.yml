@@ -28,6 +28,10 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Add Camera & Mic Permissions
+        run: |
+          sed -i '/android.permission.INTERNET/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />' android/app/src/main/AndroidManifest.xml
+
       - name: Generate App Icon
         run: |
           mkdir -p assets
