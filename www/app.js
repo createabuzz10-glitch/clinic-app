@@ -3676,8 +3676,8 @@ async function handleAiPhotoSelected(inp) {
     var medNamesSample = (mData || []).slice(0, 60).map(function(x) { return x.name; }).join(", ");
 
     if (activeAiScanMode === "supplier") {
-      var supPrompt = "You are a pharmacy billing OCR assistant. Extract details from this Indian medicine supplier invoice image. Return ONLY valid JSON with this exact schema: " +
-        "{"billNo":"string","date":"YYYY-MM-DD or empty","items":[{"medName":"string","qty":number,"freeQty":number,"batch":"string","expiry":"MM/YYYY","mrp":number,"amount":number}]}. " +
+      var supPrompt = 'You are a pharmacy billing OCR assistant. Extract details from this Indian medicine supplier invoice image. Return ONLY valid JSON with this exact schema: ' +
+        '{"billNo":"string","date":"YYYY-MM-DD or empty","items":[{"medName":"string","qty":number,"freeQty":number,"batch":"string","expiry":"MM/YYYY","mrp":number,"amount":number}]}. ' +
         "Match medName to the closest name from this clinic inventory list if possible: [" + medNamesSample + "]. " +
         "For expiry always format as MM/YYYY (e.g. 08/2028). For amount use the final line total incl. GST if shown.";
 
@@ -3687,8 +3687,8 @@ async function handleAiPhotoSelected(inp) {
         statusBox.innerHTML = "<div class='alert-box alert-info'>✅ AI Scan Complete! Details auto-fill ho gayi hain — save karne se pehle 1 baar check kar lein.</div>";
       }
     } else {
-      var rxPrompt = "You are a medical prescription OCR assistant for an ENT clinic in India. Extract patient name and prescribed medicines from this prescription photo. Return ONLY valid JSON with this exact schema: " +
-        "{"patientName":"string","mobile":"string","items":[{"medName":"string","strips":number,"looseTabs":number}]}. " +
+      var rxPrompt = 'You are a medical prescription OCR assistant for an ENT clinic in India. Extract patient name and prescribed medicines from this prescription photo. Return ONLY valid JSON with this exact schema: ' +
+        '{"patientName":"string","mobile":"string","items":[{"medName":"string","strips":number,"looseTabs":number}]}. ' +
         "Match medName to the closest name from this clinic inventory list if possible: [" + medNamesSample + "]. " +
         "If strips/qty is unclear, set strips: 1, looseTabs: 0.";
 
