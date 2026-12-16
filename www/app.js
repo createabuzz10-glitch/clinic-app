@@ -777,12 +777,14 @@ function cRow(id) {
   r.querySelector(".ta").value = "₹" + amt.toFixed(2);
   cTot();
 
-  // Auto-add next empty row if this is the last row and medicine + qty is filled
-  var allRows = document.querySelectorAll("#mList .ibox");
-  if (allRows.length && allRows[allRows.length - 1] === r) {
-    var medVal = (r.querySelector(".sm-input").value || "").trim();
-    if (medVal && (strips > 0 || extraTabs > 0)) {
-      aRow();
+  // Auto-add next empty row if this is the last row and medicine + qty is filled (skip during AI auto-fill)
+  if (!window.suppressAutoAddRow) {
+    var allRows = document.querySelectorAll("#mList .ibox");
+    if (allRows.length && allRows[allRows.length - 1] === r) {
+      var medVal = (r.querySelector(".sm-input").value || "").trim();
+      if (medVal && (strips > 0 || extraTabs > 0)) {
+        aRow();
+      }
     }
   }
 }
@@ -3568,6 +3570,8 @@ function clearAiApiKey() {
   alert("🗑️ API Key clear ho gayi.");
 }
 
+var aiCamStream = null;
+
 function triggerAiPhotoScan(mode) {
   activeAiScanMode = mode || "supplier";
   var key = getSavedAiApiKey();
@@ -3575,11 +3579,68 @@ function triggerAiPhotoScan(mode) {
     openAiKeyModal();
     return;
   }
+  openAiCameraModal();
+}
+
+async function openAiCameraModal() {
+  var modal = document.getElementById("aiCamModal");
+  var st = document.getElementById("aiCamStatus");
+  var title = document.getElementById("aiCamTitle");
+  if (title) title.textContent = (activeAiScanMode === "rx") ? "📷 AI Live Rx Camera" : "📷 AI Live Supplier Bill Camera";
+  if (modal) modal.style.display = "flex";
+  if (st) st.textContent = "📷 Camera start ho raha hai...";
+  try {
+    aiCamStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment", width: { ideal: 1600 }, height: { ideal: 1200 } }
+    });
+    var vid = document.getElementById("aiCamVideo");
+    if (vid) vid.srcObject = aiCamStream;
+    if (st) st.textContent = "✅ Bill / Parcha saamne rakhein aur 'Click & Scan' dabayein (Gallery mein save nahi hoga)";
+  } catch (err) {
+    if (st) st.textContent = "⚠️ Camera nahi khula (" + err.message + "). Neeche 🖼️ Gallery button use karein.";
+  }
+}
+
+function closeAiCameraModal() {
+  if (aiCamStream) {
+    aiCamStream.getTracks().forEach(function(t) { t.stop(); });
+    aiCamStream = null;
+  }
+  var vid = document.getElementById("aiCamVideo");
+  if (vid) vid.srcObject = null;
+  var modal = document.getElementById("aiCamModal");
+  if (modal) modal.style.display = "none";
+}
+
+function pickAiPhotoFromGallery() {
+  closeAiCameraModal();
   var inp = document.getElementById("aiPhotoInput");
   if (inp) {
     inp.value = "";
     inp.click();
   }
+}
+
+function captureAiCameraPhoto() {
+  var vid = document.getElementById("aiCamVideo");
+  if (!vid || !vid.videoWidth || !vid.videoHeight) {
+    alert("Camera abhi ready nahi hai, 1 second ruk kar dubara dabayein.");
+    return;
+  }
+  var maxDim = 1280;
+  var w = vid.videoWidth, h = vid.videoHeight;
+  if (w > maxDim || h > maxDim) {
+    if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+    else { w = Math.round(w * maxDim / h); h = maxDim; }
+  }
+  var canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  var ctx = canvas.getContext("2d");
+  ctx.drawImage(vid, 0, 0, w, h);
+  var b64 = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+  closeAiCameraModal();
+  runAiScanWithBase64(b64);
 }
 
 function compressImageToBase64(file, maxDim, quality) {
@@ -3660,7 +3721,15 @@ async function callGeminiVisionApi(base64Jpeg, promptText) {
 
 async function handleAiPhotoSelected(inp) {
   if (!inp.files || !inp.files[0]) return;
-  var file = inp.files[0];
+  try {
+    var b64 = await compressImageToBase64(inp.files[0], 1280, 0.78);
+    runAiScanWithBase64(b64);
+  } catch (err) {
+    alert("Image read error: " + err.message);
+  }
+}
+
+async function runAiScanWithBase64(b64) {
   var statusBox = document.getElementById("aiScanStatusBox");
   var stArea = document.getElementById("stArea");
 
@@ -3672,7 +3741,6 @@ async function handleAiPhotoSelected(inp) {
   }
 
   try {
-    var b64 = await compressImageToBase64(file, 1280, 0.78);
     var medNamesSample = (mData || []).slice(0, 60).map(function(x) { return x.name; }).join(", ");
 
     if (activeAiScanMode === "supplier") {
@@ -3687,10 +3755,12 @@ async function handleAiPhotoSelected(inp) {
         statusBox.innerHTML = "<div class='alert-box alert-info'>✅ AI Scan Complete! Details auto-fill ho gayi hain — save karne se pehle 1 baar check kar lein.</div>";
       }
     } else {
-      var rxPrompt = 'You are a medical prescription OCR assistant for an ENT clinic in India. Extract patient name and prescribed medicines from this prescription photo. Return ONLY valid JSON with this exact schema: ' +
-        '{"patientName":"string","mobile":"string","items":[{"medName":"string","strips":number,"looseTabs":number}]}. ' +
+      var rxPrompt = 'You are a medical prescription OCR assistant for an ENT clinic in India. Extract patient name, mobile, and prescribed medicines with exact dosage and duration from this prescription photo. Return ONLY valid JSON with this exact schema: ' +
+        '{"patientName":"string","mobile":"string","items":[{"medName":"string","isPackOnly":boolean,"totalTabs":number,"packs":number}]}. ' +
         "Match medName to the closest name from this clinic inventory list if possible: [" + medNamesSample + "]. " +
-        "If strips/qty is unclear, set strips: 1, looseTabs: 0.";
+        "Dosage & Duration rules: OD / HS / 0-0-1 / 1-0-0 = 1/day; BD / 1-0-1 = 2/day; TDS / 1-1-1 = 3/day; QID = 4/day; 1 week = 7 days, 2 weeks = 14 days, 1 month = 30 days. " +
+        "For tablets/capsules: set isPackOnly: false, calculate totalTabs = (doses per day * number of days) e.g. HS x 7 days = 7, BD x 5 days = 10, OD x 10 days = 10. If duration/dosage is unclear, set totalTabs: 10. " +
+        "For drops, sprays, syrups, ointments, gargles, nasal/ear drops: set isPackOnly: true, packs: 1 (or prescribed bottle/pack count), totalTabs: 0.";
 
       var rxRes = await callGeminiVisionApi(b64, rxPrompt);
       applyAiPrescription(rxRes);
@@ -3756,19 +3826,44 @@ function applyAiPrescription(data) {
 
   document.getElementById("mList").innerHTML = "";
   rCount = 0;
-  items.forEach(function(it) {
-    var matched = findBestMasterMedMatch(it.medName) || String(it.medName || "").trim();
-    if (!matched) return;
-    aRow();
-    var row = document.getElementById("r_" + rCount);
-    if (row) {
-      row.querySelector(".sm-input").value = matched;
-      onM(rCount);
-      if (it.strips !== undefined && row.querySelector(".sstrip")) row.querySelector(".sstrip").value = String(Math.min(30, Math.max(0, parseInt(it.strips, 10) || 0)));
-      if (it.looseTabs !== undefined && row.querySelector(".stab")) row.querySelector(".stab").value = String(Math.min(30, Math.max(0, parseInt(it.looseTabs, 10) || 0)));
-      cRow(rCount);
-    }
-  });
+  window.suppressAutoAddRow = true;
+  try {
+    items.forEach(function(it) {
+      var matched = findBestMasterMedMatch(it.medName) || String(it.medName || "").trim();
+      if (!matched) return;
+      aRow();
+      var row = document.getElementById("r_" + rCount);
+      if (row) {
+        row.querySelector(".sm-input").value = matched;
+        onM(rCount);
+        var mObj = getSelectedMedObject(row);
+        var tabsPerStrip = (mObj && parseFloat(mObj.tabs) > 1) ? Math.round(parseFloat(mObj.tabs)) : 1;
+        var calcStrips = 0;
+        var calcTabs = 0;
+
+        if (tabsPerStrip > 1 && !it.isPackOnly) {
+          var totTabs = parseInt(it.totalTabs, 10) || 0;
+          if (totTabs > 0) {
+            calcStrips = Math.floor(totTabs / tabsPerStrip);
+            calcTabs = totTabs % tabsPerStrip;
+          } else {
+            calcStrips = parseInt(it.strips, 10) || 0;
+            calcTabs = parseInt(it.looseTabs, 10) || 0;
+            if (calcStrips === 0 && calcTabs === 0) calcStrips = 1;
+          }
+        } else {
+          calcStrips = parseInt(it.packs || it.strips, 10) || 1;
+          calcTabs = 0;
+        }
+
+        if (row.querySelector(".sstrip")) row.querySelector(".sstrip").value = String(Math.min(30, Math.max(0, calcStrips)));
+        if (row.querySelector(".stab")) row.querySelector(".stab").value = String(Math.min(30, Math.max(0, calcTabs)));
+        cRow(rCount);
+      }
+    });
+  } finally {
+    window.suppressAutoAddRow = false;
+  }
   if (!rCount) aRow();
   cTot();
   saveDraftBill();

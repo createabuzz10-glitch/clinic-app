@@ -753,7 +753,23 @@
 
 
   <!-- HIDDEN INPUT FOR AI PHOTO SCAN -->
-  <input type="file" id="aiPhotoInput" accept="image/*" capture="environment" style="display:none;" onchange="handleAiPhotoSelected(this)">
+  <input type="file" id="aiPhotoInput" accept="image/*" style="display:none;" onchange="handleAiPhotoSelected(this)">
+
+  <!-- IN-APP LIVE CAMERA MODAL FOR AI SCAN (No Gallery, No Phone Storage Used) -->
+  <div class="modal-overlay" id="aiCamModal">
+    <div class="modal-card" style="text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);" id="aiCamTitle">📷 AI Live Camera Scan</h3>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeAiCameraModal()">✖</button>
+      </div>
+      <video id="aiCamVideo" autoplay playsinline style="width:100%;max-height:360px;border-radius:10px;background:#000;object-fit:cover;"></video>
+      <div id="aiCamStatus" style="font-size:0.8rem;font-weight:700;margin-top:6px;color:var(--text-muted);">Camera starting...</div>
+      <div style="display:flex;gap:6px;margin-top:10px;">
+        <button type="button" class="bsub btn-grn" style="margin:0;flex:1.6;padding:12px;" onclick="captureAiCameraPhoto()">📸 Click & Scan</button>
+        <button type="button" class="btn-sec" style="flex:0.8;padding:10px;" onclick="pickAiPhotoFromGallery()">🖼️ Gallery</button>
+      </div>
+    </div>
+  </div>
 
   <!-- GEMINI AI API KEY MODAL (Stored locally on phone, never hardcoded in GitHub) -->
   <div class="modal-overlay" id="aiKeyModal">
