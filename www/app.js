@@ -3383,7 +3383,7 @@ function parseMedicineQrData(rawText) {
   var txt = String(rawText || "").trim();
   var low = txt.toLowerCase();
   var compact = low.replace(/[^a-z0-9]/g, "");
-  var res = { medName: "", batch: "", expiry: "", mrp: "" };
+  var res = { medName: "", batch: "", expiry: "", mrp: "", rawUrl: /^https?:\/\//i.test(txt) ? txt : "" };
 
   // 1. Match Medicine Name from mData (exact substring or strong word match)
   var matchedMed = mData.find(function(x) {
@@ -3479,11 +3479,37 @@ function fillStockInRowFromQr(rowId, rawVal) {
   if (filled.length) {
     alert("✅ QR Scan Auto-Filled:\n• " + filled.join("\n• ") + "\n\nBaaki details (Qty, Bill Amount) manually bhar lein.");
   } else {
-    alert("Scanned QR:\n" + rawVal + "\n\n(Is QR mein standard Medicine/Batch/Expiry/MRP text nahi mila)");
+    var isUrl = /^https?:\/\//i.test(String(rawVal || "").trim());
+    var msg = "Scanned QR:\n" + rawVal + "\n\n" +
+      (isUrl
+        ? "ℹ️ Ye sirf website validation link hai (isme Batch/Expiry/MRP text nahi hota).\nKya aap strip ke chhape hue aksharon ko 🤖 AI Camera se scan karna chahte hain?"
+        : "(Is QR mein standard Medicine/Batch/Expiry/MRP text nahi mila)");
+    if (isUrl && typeof triggerAiPhotoScan === "function") {
+      if (confirm(msg)) triggerAiPhotoScan("supplier");
+    } else {
+      alert(msg);
+    }
   }
 }
 
-async function openBarcodeScanner(target, rowId) {
+var _availableBackCams = [];
+var _currentBackCamIdx = 0;
+
+async function getBackCamerasList() {
+  try {
+    var devs = await navigator.mediaDevices.enumerateDevices();
+    var vids = devs.filter(function(d) { return d.kind === "videoinput"; });
+    // Prefer back/macro/wide cameras
+    var backs = vids.filter(function(d) {
+      var lbl = (d.label || "").toLowerCase();
+      return lbl.indexOf("front") === -1 && lbl.indexOf("selfie") === -1;
+    });
+    _availableBackCams = backs.length ? backs : vids;
+  } catch (e) { _availableBackCams = []; }
+  return _availableBackCams;
+}
+
+async function openBarcodeScanner(target, rowId, useDeviceId) {
   scannerTarget = target || "tSrch";
   scannerStockInRowId = rowId || null;
   document.getElementById("scannerModal").style.display = "flex";
@@ -3492,8 +3518,17 @@ async function openBarcodeScanner(target, rowId) {
     st.textContent = "⚠️ Is browser mein direct BarcodeDetector supported nahi hai. Chrome ka latest version use karein.";
     return;
   }
+  if (scannerStream) {
+    scannerStream.getTracks().forEach(function(t) { t.stop(); });
+    scannerStream = null;
+  }
   try {
-    scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    await getBackCamerasList();
+    var videoConstraints = { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } };
+    if (useDeviceId) {
+      videoConstraints = { deviceId: { exact: useDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+    }
+    scannerStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
     var vid = document.getElementById("scannerVideo");
     vid.srcObject = scannerStream;
     st.textContent = "📷 Camera ready — Barcode ya QR ke saamne rakhein...";
@@ -3931,4 +3966,43 @@ function syncSettingsFromCloud() {
       }
     })
     .catch(function() {});
+}
+
+
+async function switchScannerCamera() {
+  var list = await getBackCamerasList();
+  if (!list || list.length < 2) {
+    alert("Is phone/browser mein sirf 1 camera available hai ya permission pending hai.");
+    return;
+  }
+  _currentBackCamIdx = (_currentBackCamIdx + 1) % list.length;
+  var nextCam = list[_currentBackCamIdx];
+  var st = document.getElementById("scannerStatus");
+  if (st) st.textContent = "🔄 Camera badal rahe hain: " + (nextCam.label || ("Lens #" + (_currentBackCamIdx + 1)));
+  openBarcodeScanner(scannerTarget, scannerStockInRowId, nextCam.deviceId);
+}
+
+async function switchAiCamera() {
+  var list = await getBackCamerasList();
+  if (!list || list.length < 2) {
+    alert("Is phone/browser mein sirf 1 camera available hai.");
+    return;
+  }
+  _currentBackCamIdx = (_currentBackCamIdx + 1) % list.length;
+  var nextCam = list[_currentBackCamIdx];
+  if (aiCamStream) {
+    aiCamStream.getTracks().forEach(function(t) { t.stop(); });
+    aiCamStream = null;
+  }
+  var st = document.getElementById("aiCamStatus");
+  if (st) st.textContent = "🔄 Lens: " + (nextCam.label || ("Camera #" + (_currentBackCamIdx + 1)));
+  try {
+    aiCamStream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: nextCam.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    var vid = document.getElementById("aiCamVideo");
+    if (vid) vid.srcObject = aiCamStream;
+  } catch (err) {
+    if (st) st.textContent = "⚠️ Lens switch error: " + err.message;
+  }
 }
