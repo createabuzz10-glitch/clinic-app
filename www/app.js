@@ -4042,7 +4042,36 @@ async function switchAiCamera() {
 // ==========================================
 var stockOutAlertsCache = [];
 
+function populateNewMedCategories() {
+  var sel = document.getElementById("nmCategorySel");
+  if (!sel) return;
+  var cats = {};
+  (mData || []).forEach(function(m) {
+    var c = String(m.category || m.cat || m.group || "").trim();
+    if (c) cats[c] = true;
+  });
+  var keys = Object.keys(cats).sort();
+  var h = "<option value=''>-- Select Category --</option>";
+  keys.forEach(function(k) {
+    var safe = k.replace(/"/g, "&quot;");
+    h += "<option value=\"" + safe + "\">" + k + "</option>";
+  });
+  h += "<option value='__manual__'>✍️ Manual (Nayi Category Likhein)</option>";
+  sel.innerHTML = h;
+  var man = document.getElementById("nmCategoryManual");
+  if (man) { man.style.display = "none"; man.value = ""; }
+}
+
+function onNewMedCategoryChange() {
+  var sel = document.getElementById("nmCategorySel");
+  var man = document.getElementById("nmCategoryManual");
+  if (!sel || !man) return;
+  man.style.display = (sel.value === "__manual__") ? "block" : "none";
+  if (sel.value === "__manual__") man.focus();
+}
+
 function openNewMedModal() {
+  populateNewMedCategories();
   document.getElementById("newMedModal").style.display = "flex";
 }
 
@@ -4050,36 +4079,21 @@ function closeNewMedModal() {
   document.getElementById("newMedModal").style.display = "none";
 }
 
-function onNewMedPackTypeChange() {
-  var t = document.getElementById("nmPackType").value;
-  var wrap = document.getElementById("nmTabsWrap");
-  var inp = document.getElementById("nmTabsPerStrip");
-  if (t === "bottle") {
-    if (inp) inp.value = "1";
-    if (wrap) wrap.style.opacity = "0.6";
-  } else {
-    if (inp && (inp.value === "1" || !inp.value)) inp.value = "10";
-    if (wrap) wrap.style.opacity = "1";
-  }
-}
-
 function submitNewMedicine() {
+  var selVal = (document.getElementById("nmCategorySel").value || "").trim();
+  var category = (selVal === "__manual__")
+    ? (document.getElementById("nmCategoryManual").value || "").trim()
+    : selVal;
   var name = (document.getElementById("nmName").value || "").trim();
+  var tabsPerStrip = parseInt(document.getElementById("nmTabsPerStrip").value || "1", 10) || 1;
+
+  if (!category) { alert("Category select karein ya manual likhein!"); return; }
   if (!name) { alert("Medicine name daalein!"); return; }
-  var packType = document.getElementById("nmPackType").value;
-  var tabsPerStrip = (packType === "bottle") ? 1 : (parseInt(document.getElementById("nmTabsPerStrip").value || "1", 10) || 1);
+
   var payload = {
+    category: category,
     name: name,
-    packType: packType,
-    tabsPerStrip: tabsPerStrip,
-    addToDailyTabletSheet: (tabsPerStrip > 1),
-    addToDailyStripSheet: true,
-    category: (document.getElementById("nmCategory").value || "").trim(),
-    mrp: parseFloat(document.getElementById("nmMrp").value || "0") || 0,
-    batch: (document.getElementById("nmBatch").value || "").trim(),
-    expiry: (document.getElementById("nmExpiry").value || "").trim(),
-    openingStock: parseFloat(document.getElementById("nmStock").value || "0") || 0,
-    mrCompany: (document.getElementById("nmMr").value || "").trim()
+    tabsPerStrip: tabsPerStrip
   };
 
   var btn = document.getElementById("bSaveNewMed");
@@ -4089,9 +4103,8 @@ function submitNewMedicine() {
       btn.disabled = false; btn.textContent = "💾 Save to Master Stock";
       closeNewMedModal();
       document.getElementById("nmName").value = "";
-      document.getElementById("nmBatch").value = "";
-      document.getElementById("nmExpiry").value = "";
-      alert("✅ " + ((res && res.msg) ? res.msg : "New medicine added to Master Stock!"));
+      document.getElementById("nmTabsPerStrip").value = "10";
+      alert("✅ " + ((res && res.msg) ? res.msg : "New medicine added (only 3 cells updated)!"));
       loadStock();
     })
     .catch(function(err) {
