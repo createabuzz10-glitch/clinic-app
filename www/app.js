@@ -1,3 +1,4 @@
+var editingOriginalRecNo = null;
 const API_URL = "https://script.google.com/macros/s/AKfycbyyNHMRH8FS757CXfb1Zdvro1n-dXTyj0tV46q6gVGuOyYesHFq5OpUCtTfXjZcIso/exec";
 
 async function callApi(action, payload) {
@@ -1237,6 +1238,8 @@ function openBillPreview() {
 
   currentBillPayload = {
     recNo: document.getElementById("rNo").value,
+    isEdit: !!editingOriginalRecNo,
+    originalRecNo: editingOriginalRecNo || "",
     date: document.getElementById("pD").value,
     patientName: p,
     mobile: document.getElementById("pMb").value.trim(),
@@ -1466,6 +1469,7 @@ function loadBillFromLog(index) {
   var bill = list[index];
   if (!bill || !bill.payload) { alert("Edit data available nahi hai."); return; }
   var p = bill.payload;
+  editingOriginalRecNo = p.recNo || null;
   document.getElementById("rNo").value = p.recNo || ("INV-" + Math.floor(1000 + Math.random() * 9000));
   document.getElementById("pD").value = p.date || getLocalTodayString();
   document.getElementById("pNm").value = p.patientName || "";
@@ -1514,19 +1518,16 @@ function cancelBillFromLog(index) {
     return { name: it.name, batch: it.batch, qty: it.rawQty || 1 };
   }) : [];
 
-  if (restoreItems.length && navigator.onLine) {
-    callApi("saveStockInEntry", {
-      date: getLocalTodayString(),
-      medName: restoreItems[0].name,
-      qty: restoreItems[0].qty,
-      scheme: "Cancel-" + bill.recNo,
-      batch: restoreItems[0].batch || "-",
-      billNo: "CANCEL-" + bill.recNo,
-      amount: 0,
-      companyAndMr: "Bill Cancellation"
+  if (navigator.onLine) {
+    callApi("cancelPatientBill", {
+      recNo: bill.recNo,
+      date: bill.date || getLocalTodayString(),
+      items: restoreItems
     }).then(function() {
       loadStock();
-    }).catch(function() {});
+    }).catch(function(err) {
+      alert("Cancel sync error: " + err.message);
+    });
   }
 }
 
@@ -1601,7 +1602,8 @@ function applyFontScale(idx) {
   document.documentElement.style.fontSize = (14 * parseFloat(lvl.scale)) + "px";
   var btn = document.getElementById("btnFontScaleToggle");
   if (btn) btn.textContent = "🔤 Font: " + lvl.label;
-  try { localStorage.setItem("mahajan_font_scale_idx", String(fontScaleIdx)); } catch (e) {}
+  try { localStorage.setItem("mahajan_font_scale_idx",
+  "mahajan_stock_audit_data", String(fontScaleIdx)); } catch (e) {}
 }
 
 function swSub(m) {
@@ -2515,6 +2517,7 @@ window.onload = function() {
   renderOfflineQueueBanner();
   checkAuditReminder();
   syncSettingsFromCloud();
+  loadStockOutTickerAlerts();
 };
 
 
@@ -3298,42 +3301,69 @@ function dismissAuditReminder() {
   document.getElementById("auditReminderBanner").style.display = "none";
 }
 
+function getSavedAuditData() {
+  try { return JSON.parse(localStorage.getItem("mahajan_stock_audit_data") || "{}"); } catch (e) { return {}; }
+}
+
 function renderAuditList() {
   var area = document.getElementById("auditListArea");
   if (!area) return;
   var q = (document.getElementById("auditSearchInput").value || "").toLowerCase().trim();
+  var saved = getSavedAuditData();
   var list = (mData || []).filter(function(m) {
     var isDisc = (m.discontinue && m.discontinue.toString().toLowerCase() === "yes");
     if (isDisc) return false;
     return !q || (m.name || "").toLowerCase().indexOf(q) > -1;
   });
-  var h = "";
-  list.slice(0, 60).forEach(function(m, i) {
-    h += "<div style='display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-bottom:1px dashed var(--border-color);font-size:0.8rem;'>";
-    h += "<div style='flex:1;'><b>" + m.name + "</b><br><span style='color:var(--text-muted);'>Sheet: " + (m.stockStr || m.stock || "0") + "</span></div>";
-    h += "<input type='number' class='audit-phy-inp' data-name='" + (m.name || "").replace(/"/g, "&quot;") + "' data-sheet='" + (m.numStock || m.stock || 0) + "' placeholder='Actual' style='width:78px;padding:5px;font-size:0.82rem;margin:0;'>";
+  var h = "<div style='display:flex;font-size:0.74rem;font-weight:800;color:var(--text-muted);padding:4px 0;border-bottom:1.5px solid var(--border-color);'>" +
+          "<span style='flex:1;'>Medicine</span><span style='width:68px;text-align:center;'>Strips/Unit</span><span style='width:68px;text-align:center;margin-left:4px;'>Loose Tab</span></div>";
+  list.slice(0, 80).forEach(function(m) {
+    var nm = m.name || "";
+    var safeNm = nm.replace(/"/g, "&quot;");
+    var rec = saved[nm] || { strips: "", tabs: "" };
+    h += "<div style='display:flex;justify-content:space-between;align-items:center;gap:4px;padding:5px 0;border-bottom:1px dashed var(--border-color);font-size:0.8rem;'>";
+    h += "<div style='flex:1;'><b>" + nm + "</b><br><span style='color:var(--text-muted);'>Sheet: " + (m.stockStr || m.stock || "0") + "</span></div>";
+    h += "<input type='number' min='0' class='audit-strip-inp' data-name='" + safeNm + "' data-sheet='" + (m.numStock || m.stock || 0) + "' value='" + (rec.strips !== undefined ? rec.strips : "") + "' placeholder='Strip' style='width:68px;padding:5px;font-size:0.82rem;margin:0;text-align:center;'>";
+    h += "<input type='number' min='0' class='audit-tab-inp' data-name='" + safeNm + "' value='" + (rec.tabs !== undefined ? rec.tabs : "") + "' placeholder='Tab' style='width:68px;padding:5px;font-size:0.82rem;margin:0;text-align:center;'>";
     h += "</div>";
   });
   area.innerHTML = h || "<p style='text-align:center;color:var(--text-muted);'>No medicines found.</p>";
 }
 
-function copyAuditReport() {
-  var lines = ["📋 Physical Stock Audit Report (" + getLocalTodayString() + "):"];
-  document.querySelectorAll(".audit-phy-inp").forEach(function(inp) {
-    if (inp.value !== "") {
-      var nm = inp.getAttribute("data-name");
-      var sh = parseFloat(inp.getAttribute("data-sheet") || 0);
-      var ac = parseFloat(inp.value);
-      var diff = ac - sh;
-      if (Math.abs(diff) > 0.01) {
-        lines.push("- " + nm + ": Sheet " + sh + " | Actual " + ac + " (Diff: " + (diff > 0 ? "+" : "") + diff + ")");
-      }
+function saveStockAudit() {
+  var saved = getSavedAuditData();
+  var stripInputs = document.querySelectorAll(".audit-strip-inp");
+  var tabInputs = document.querySelectorAll(".audit-tab-inp");
+  stripInputs.forEach(function(inp, i) {
+    var nm = inp.getAttribute("data-name");
+    var sVal = inp.value.trim();
+    var tVal = tabInputs[i] ? tabInputs[i].value.trim() : "";
+    if (sVal !== "" || tVal !== "") {
+      saved[nm] = { strips: sVal, tabs: tVal, updatedAt: new Date().toISOString() };
     }
   });
-  if (lines.length === 1) { alert("Koi mismatch nahi mila ya aapne Actual qty nahi bhari."); return; }
+  localStorage.setItem("mahajan_stock_audit_data", JSON.stringify(saved));
+  pushSettingsToCloud();
+  alert("✓ Stock Audit data saved (Strips & Loose Tabs)!");
+}
+
+function copyAuditReport() {
+  var lines = ["📋 Physical Stock Audit Report (" + getLocalTodayString() + "):"];
+  var stripInputs = document.querySelectorAll(".audit-strip-inp");
+  var tabInputs = document.querySelectorAll(".audit-tab-inp");
+  stripInputs.forEach(function(inp, i) {
+    var sVal = inp.value.trim();
+    var tVal = tabInputs[i] ? tabInputs[i].value.trim() : "";
+    if (sVal !== "" || tVal !== "") {
+      var nm = inp.getAttribute("data-name");
+      var sh = inp.getAttribute("data-sheet") || "0";
+      lines.push("- " + nm + ": Sheet " + sh + " | Actual: " + (sVal || 0) + " Strip/Unit, " + (tVal || 0) + " Loose Tab");
+    }
+  });
+  if (lines.length === 1) { alert("Koi Actual qty nahi bhari hai."); return; }
   var txt = lines.join("\n");
   if (navigator.clipboard) navigator.clipboard.writeText(txt);
-  alert("✓ Audit Mismatch Report copied!\n\n" + txt);
+  alert("✓ Audit Report copied!\n\n" + txt);
 }
 
 // Guide Modal (Feature 50) & Backup/Restore (Feature 52)
@@ -4004,5 +4034,98 @@ async function switchAiCamera() {
     if (vid) vid.srcObject = aiCamStream;
   } catch (err) {
     if (st) st.textContent = "⚠️ Lens switch error: " + err.message;
+  }
+}
+
+
+// ==========================================
+// 14. ADD NEW MEDICINE MODAL & STOCK-OUT TICKER ALERTS
+// ==========================================
+var stockOutAlertsCache = [];
+
+function openNewMedModal() {
+  document.getElementById("newMedModal").style.display = "flex";
+}
+
+function closeNewMedModal() {
+  document.getElementById("newMedModal").style.display = "none";
+}
+
+function onNewMedPackTypeChange() {
+  var t = document.getElementById("nmPackType").value;
+  var wrap = document.getElementById("nmTabsWrap");
+  var inp = document.getElementById("nmTabsPerStrip");
+  if (t === "bottle") {
+    if (inp) inp.value = "1";
+    if (wrap) wrap.style.opacity = "0.6";
+  } else {
+    if (inp && (inp.value === "1" || !inp.value)) inp.value = "10";
+    if (wrap) wrap.style.opacity = "1";
+  }
+}
+
+function submitNewMedicine() {
+  var name = (document.getElementById("nmName").value || "").trim();
+  if (!name) { alert("Medicine name daalein!"); return; }
+  var packType = document.getElementById("nmPackType").value;
+  var tabsPerStrip = (packType === "bottle") ? 1 : (parseInt(document.getElementById("nmTabsPerStrip").value || "1", 10) || 1);
+  var payload = {
+    name: name,
+    packType: packType,
+    tabsPerStrip: tabsPerStrip,
+    addToDailyTabletSheet: (tabsPerStrip > 1),
+    addToDailyStripSheet: true,
+    category: (document.getElementById("nmCategory").value || "").trim(),
+    mrp: parseFloat(document.getElementById("nmMrp").value || "0") || 0,
+    batch: (document.getElementById("nmBatch").value || "").trim(),
+    expiry: (document.getElementById("nmExpiry").value || "").trim(),
+    openingStock: parseFloat(document.getElementById("nmStock").value || "0") || 0,
+    mrCompany: (document.getElementById("nmMr").value || "").trim()
+  };
+
+  var btn = document.getElementById("bSaveNewMed");
+  btn.disabled = true; btn.textContent = "⏳ Saving...";
+  callApi("addNewMedicineMaster", payload)
+    .then(function(res) {
+      btn.disabled = false; btn.textContent = "💾 Save to Master Stock";
+      closeNewMedModal();
+      document.getElementById("nmName").value = "";
+      document.getElementById("nmBatch").value = "";
+      document.getElementById("nmExpiry").value = "";
+      alert("✅ " + ((res && res.msg) ? res.msg : "New medicine added to Master Stock!"));
+      loadStock();
+    })
+    .catch(function(err) {
+      btn.disabled = false; btn.textContent = "💾 Save to Master Stock";
+      alert("Error: " + err.message);
+    });
+}
+
+function loadStockOutTickerAlerts() {
+  if (!navigator.onLine) return;
+  callApi("fetchStockOutAlerts", null)
+    .then(function(list) {
+      stockOutAlertsCache = Array.isArray(list) ? list : [];
+      var bar = document.getElementById("stockOutTickerBar");
+      var txt = document.getElementById("stockOutTickerText");
+      if (!bar || !txt) return;
+      if (!stockOutAlertsCache.length) {
+        bar.style.display = "none";
+        return;
+      }
+      var msg = stockOutAlertsCache.map(function(x) {
+        return "🚨 STOCK OUT: " + (x.medName || "") + " (Batch: " + (x.batch || "-") + ", Bill: " + (x.billNo || "-") + ")";
+      }).join("   •   ");
+      txt.textContent = msg + "   —   (Tap here to mark Sold Out)";
+      bar.style.display = "block";
+    })
+    .catch(function() {});
+}
+
+function onStockOutTickerClick() {
+  swTab("i");
+  swSub("upd");
+  if (stockOutAlertsCache.length && stockOutAlertsCache[0].billNo) {
+    searchBill(stockOutAlertsCache[0].billNo);
   }
 }

@@ -196,6 +196,12 @@
       <div id="syncStatusLine" class="sync-line">🟢 Online • Last Sync: --</div>
     </div>
 
+    
+    <div id="stockOutTickerBar" style="display:none;background:#fee2e2;border:2px solid #dc2626;border-radius:10px;padding:6px 10px;margin-bottom:8px;overflow:hidden;white-space:nowrap;cursor:pointer;" onclick="onStockOutTickerClick()">
+      <div id="stockOutTickerText" style="display:inline-block;padding-left:100%;font-size:0.84rem;font-weight:800;color:#b91c1c;animation:tickerScroll 18s linear infinite;"></div>
+    </div>
+    <style>@keyframes tickerScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }</style>
+
     <div id="offlineBanner" class="offline-banner">📡 Offline Mode: Internet disconnected. Cached data & draft billing active.</div>
 
     <div class="counter-bar" id="todayCounterBar">
@@ -476,6 +482,7 @@
           <button type="button" class="btn-sec" style="padding:8px 10px;white-space:nowrap;" onclick="openAiKeyModal()" title="Set Gemini API Key">🔑 Key</button>
         </div>
         <div id="aiScanStatusBox" style="display:none;margin-bottom:8px;"></div>
+        <button type="button" class="btn-sec" style="width:100%;margin-bottom:8px;background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;" onclick="openNewMedModal()">➕ Add New Medicine to Master Stock</button>
         <div class="g2">
           <div><label>📅 Date (YYYY-MM-DD):</label><input type="date" id="inDate"></div>
           <div>
@@ -705,7 +712,10 @@
       </div>
       <input type="text" id="auditSearchInput" placeholder="🔍 Filter medicine to tally..." oninput="renderAuditList()" style="margin-bottom:8px;">
       <div id="auditListArea" style="max-height:45vh;overflow-y:auto;"></div>
-      <button type="button" class="bsub btn-grn" style="margin-top:10px;" onclick="copyAuditReport()">📋 Copy Audit Mismatch Report</button>
+      <div style="display:flex;gap:6px;margin-top:10px;">
+        <button type="button" class="bsub btn-grn" style="margin:0;flex:1;padding:10px;" onclick="saveStockAudit()">💾 Save Audit</button>
+        <button type="button" class="bsub" style="margin:0;flex:1;padding:10px;" onclick="copyAuditReport()">📋 Copy Report</button>
+      </div>
     </div>
   </div>
 
@@ -787,6 +797,66 @@
         <button type="button" class="bsub btn-grn" style="margin:0;padding:10px;" onclick="saveAiApiKey()">💾 Save Key</button>
         <button type="button" class="btn-sec" style="padding:10px;" onclick="clearAiApiKey()">🗑️ Clear</button>
       </div>
+    </div>
+  </div>
+
+  
+  <!-- ADD NEW MEDICINE MODAL -->
+  <div class="modal-overlay" id="newMedModal">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);">➕ Add New Medicine</h3>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeNewMedModal()">✖</button>
+      </div>
+      <label style="margin-top:0;">💊 Medicine Name:</label>
+      <input type="text" id="nmName" placeholder="e.g. Moxclav 625 Tab">
+      <div class="g2">
+        <div>
+          <label>📦 Pack Type:</label>
+          <select id="nmPackType" onchange="onNewMedPackTypeChange()">
+            <option value="strip">Strip / Tablet Pack</option>
+            <option value="bottle">Bottle / Single Unit</option>
+          </select>
+        </div>
+        <div id="nmTabsWrap">
+          <label>🔢 Tablets per Strip:</label>
+          <input type="number" id="nmTabsPerStrip" min="1" value="10" placeholder="e.g. 10 or 1">
+        </div>
+      </div>
+      <div class="g2">
+        <div>
+          <label>📂 Category:</label>
+          <input type="text" id="nmCategory" placeholder="e.g. Antibiotic / Drops">
+        </div>
+        <div>
+          <label>🏷️ MRP (₹ per strip/unit):</label>
+          <input type="number" step="0.01" id="nmMrp" placeholder="e.g. 180.00">
+        </div>
+      </div>
+      <div class="g2">
+        <div>
+          <label>🏷️ Batch No:</label>
+          <input type="text" id="nmBatch" placeholder="Batch no">
+        </div>
+        <div>
+          <label>📅 Expiry (MM/YYYY):</label>
+          <input type="text" id="nmExpiry" placeholder="e.g. 08/2028">
+        </div>
+      </div>
+      <div class="g2">
+        <div>
+          <label>📦 Opening Stock (Strips/Units):</label>
+          <input type="number" id="nmStock" min="0" value="0">
+        </div>
+        <div>
+          <label>🏢 Company / MR:</label>
+          <input type="text" id="nmMr" placeholder="Optional MR / Company">
+        </div>
+      </div>
+      <div style="font-size:0.78rem;color:var(--text-muted);margin-top:6px;">
+        ℹ️ 1 से ज़्यादा गोली वाली स्ट्रिप दोनों (Tablet + Strip) शीट में जुड़ेगी; 1 यूनिट / बोतल केवल Strip/Unit शीट में जाएगी।
+      </div>
+      <button type="button" class="bsub btn-grn" id="bSaveNewMed" style="margin-top:10px;" onclick="submitNewMedicine()">💾 Save to Master Stock</button>
     </div>
   </div>
 
