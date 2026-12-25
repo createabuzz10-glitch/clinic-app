@@ -4105,29 +4105,43 @@ function loadStockOutTickerAlerts() {
   if (!navigator.onLine) return;
   callApi("fetchStockOutAlerts", null)
     .then(function(list) {
-      stockOutAlertsCache = Array.isArray(list) ? list : [];
+      var raw = Array.isArray(list) ? list : [];
+      stockOutAlertsCache = raw.filter(function(x) {
+        var st = String((x && x.stockStatus) || "").trim().toLowerCase();
+        return st !== "sold out" && st !== "stock out" && st !== "out of stock";
+      });
       var bar = document.getElementById("stockOutTickerBar");
       var txt = document.getElementById("stockOutTickerText");
+      var listBox = document.getElementById("stockOutSectionList");
       if (!bar || !txt) return;
       if (!stockOutAlertsCache.length) {
         bar.style.display = "none";
+        if (listBox) listBox.innerHTML = "";
         return;
       }
-      var msg = stockOutAlertsCache.map(function(x) {
-        return "🚨 STOCK OUT: " + (x.medName || "") + " (Batch: " + (x.batch || "-") + ", Bill: " + (x.billNo || "-") + ")";
-      }).join("   •   ");
-      txt.textContent = msg + "   —   (Tap here to mark Sold Out)";
-      var dur = Math.max(35, Math.min(95, Math.round(txt.textContent.length * 0.45)));
-      txt.style.animationDuration = dur + "s";
+      txt.textContent = "🚨 Red-Highlighted Stock Out Pending: " + stockOutAlertsCache.length + " item(s) — Tap to check";
+      if (listBox) {
+        var h = "";
+        stockOutAlertsCache.forEach(function(x) {
+          var bNo = String(x.billNo || "").replace(/'/g, "\'");
+          h += "<div style=\'display:flex;justify-content:space-between;align-items:center;gap:6px;background:#fff;border:1px solid #fca5a5;border-radius:8px;padding:6px 8px;margin-bottom:5px;color:#0f172a;font-size:0.82rem;\'>" +
+            "<div><b>" + (x.medName || "-") + "</b><br><span style=\'color:#64748b;\'>Batch: " + (x.batch || "-") + " | Bill: " + (x.billNo || "-") + "</span></div>" +
+            "<button type=\'button\' class=\'mini-btn\' style=\'background:#2563eb;\' onclick=\'event.stopPropagation();swTab(\\"i\\");swSub(\\"upd\\");searchBill(\\"" + bNo + "\\")\'>Update</button>" +
+            "</div>";
+        });
+        listBox.innerHTML = h;
+      }
       bar.style.display = "block";
     })
     .catch(function() {});
 }
 
+function toggleStockOutSection() {
+  var box = document.getElementById("stockOutSectionList");
+  if (!box) return;
+  box.style.display = (box.style.display === "none") ? "block" : "none";
+}
+
 function onStockOutTickerClick() {
-  swTab("i");
-  swSub("upd");
-  if (stockOutAlertsCache.length && stockOutAlertsCache[0].billNo) {
-    searchBill(stockOutAlertsCache[0].billNo);
-  }
+  toggleStockOutSection();
 }
