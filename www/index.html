@@ -477,6 +477,7 @@
         <button type="button" class="sbtn" id="subUpd" onclick="swSub('upd')">🔍 Update Bill</button>
         <button type="button" class="sbtn" id="subDues" onclick="swSub('dues')">⏳ Unpaid Dues</button>
         <button type="button" class="sbtn" id="subMedSrch" onclick="swSub('medSrch')">💊 Search Invoices</button>
+        <button type="button" class="sbtn" id="subStockOut" onclick="swSub('stockOut')">🚨 Stock-Out Only</button>
       </div>
 
       <div id="panelNew">
@@ -605,6 +606,37 @@
           <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;" onclick="doSearchBillsByMed()">Search</button>
         </div>
         <div id="medBillResults" style="margin-top:10px;"></div>
+      </div>
+
+
+      <div id="panelStockOut" style="display:none;">
+        <div class="scard" style="border-left-color:#dc2626;">
+          <div style="font-weight:800;font-size:0.98rem;color:#dc2626;">🚨 Stock-Out Quick Update (Payment / UTR Safe)</div>
+          <div style="font-size:0.79rem;color:var(--text-muted);margin-top:2px;">
+            Is section se sirf Stock Status (In Stock / Sold Out) aur Stock Out Date update hogi. Transaction ID / UTR, Payment Date aur Bill Status ko bilkul nahi chheda jayega.
+          </div>
+        </div>
+        <label>📋 Select Pending Red-Highlighted Batch / Bill:</label>
+        <select id="soPendingSelect" onchange="onStockOutPendingSelect()">
+          <option value="">-- Select from Red-Highlighted List --</option>
+        </select>
+        <label>🧾 Or Enter Bill / Batch No.:</label>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="soBillInput" placeholder="e.g. M001152">
+          <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;" onclick="lookupStockOutRow()">Find</button>
+        </div>
+        <div id="soRowCard" style="display:none;margin-top:10px;background:var(--surface-box);border:2px solid #dc2626;border-radius:12px;padding:10px;">
+          <input type="hidden" id="soRowNumber">
+          <div id="soRowInfo" style="font-size:0.88rem;font-weight:800;margin-bottom:8px;"></div>
+          <label>📦 Stock Status:</label>
+          <select id="soStatusSel" onchange="onStockOutStatusChange()">
+            <option value="Sold Out">Sold Out</option>
+            <option value="In Stock">In Stock</option>
+          </select>
+          <label>📅 Stock Out Date:</label>
+          <input type="text" id="soDateInput" placeholder="DD/MM/YYYY">
+          <button type="button" class="bsub" id="bSaveStockOutOnly" style="background:linear-gradient(135deg,#b91c1c 0%,#dc2626 100%);" onclick="saveStockOutOnly()">💾 Save Stock-Out Only</button>
+        </div>
       </div>
 
       <div id="stInMsg" style="margin-top:10px;text-align:center;font-weight:bold;font-size: 0.93rem;"></div>

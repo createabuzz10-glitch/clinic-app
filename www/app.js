@@ -1610,10 +1610,13 @@ function swSub(m) {
   document.getElementById("panelUpd").style.display = (m === "upd" ? "block" : "none");
   document.getElementById("panelDues").style.display = (m === "dues" ? "block" : "none");
   document.getElementById("panelMedSrch").style.display = (m === "medSrch" ? "block" : "none");
+  if (document.getElementById("panelStockOut")) document.getElementById("panelStockOut").style.display = (m === "stockOut" ? "block" : "none");
   document.getElementById("subNew").className = "sbtn " + (m === "new" ? "active" : "");
   document.getElementById("subUpd").className = "sbtn " + (m === "upd" ? "active" : "");
   document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
   document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
+  if (document.getElementById("subStockOut")) document.getElementById("subStockOut").className = "sbtn " + (m === "stockOut" ? "active" : "");
+  if (m === "stockOut") populateStockOutDropdown();
   document.getElementById("stInMsg").innerHTML = "";
   if (m === "upd") { populateUpdateBillDropdowns(); if (!unpaidBillsCache || !unpaidBillsCache.length) loadUnpaidDues(); }
   if (m === "dues") loadUnpaidDues();
@@ -4158,8 +4161,97 @@ function onStockOutTickerClick() {
   toggleStockOutSection();
 }
 
+
+
+
+function populateStockOutDropdown() {
+  var sel = document.getElementById("soPendingSelect");
+  if (!sel) return;
+  var h = "<option value=\"\">-- Select from Red-Highlighted List (" + (stockOutAlertsCache.length || 0) + ") --</option>";
+  (stockOutAlertsCache || []).forEach(function(x, idx) {
+    h += "<option value=\"" + idx + "\">" + (x.medName || "-") + " | Batch: " + (x.batch || "-") + " | Bill: " + (x.billNo || "-") + "</option>";
+  });
+  sel.innerHTML = h;
+}
+
+function onStockOutPendingSelect() {
+  var sel = document.getElementById("soPendingSelect");
+  if (!sel || sel.value === "") return;
+  var item = stockOutAlertsCache[parseInt(sel.value, 10)];
+  if (!item) return;
+  document.getElementById("soBillInput").value = item.billNo || "";
+  document.getElementById("soRowNumber").value = item.rowNumber || "";
+  document.getElementById("soRowInfo").textContent = "💊 " + (item.medName || "-") + " | Batch: " + (item.batch || "-") + " | Bill: " + (item.billNo || "-");
+  document.getElementById("soStatusSel").value = "Sold Out";
+  onStockOutStatusChange();
+  document.getElementById("soRowCard").style.display = "block";
+}
+
+function onStockOutStatusChange() {
+  var st = document.getElementById("soStatusSel").value;
+  var inp = document.getElementById("soDateInput");
+  if (!inp) return;
+  if (st === "Sold Out" && !inp.value.trim()) {
+    var now = new Date();
+    inp.value = String(now.getDate()).padStart(2, "0") + "/" + String(now.getMonth() + 1).padStart(2, "0") + "/" + now.getFullYear();
+  }
+}
+
+function lookupStockOutRow() {
+  var bNo = (document.getElementById("soBillInput").value || "").trim();
+  if (!bNo) { alert("Bill number daalein!"); return; }
+  var cached = (stockOutAlertsCache || []).find(function(x) {
+    return String(x.billNo || "").toLowerCase() === bNo.toLowerCase();
+  });
+  if (cached) {
+    document.getElementById("soRowNumber").value = cached.rowNumber || "";
+    document.getElementById("soRowInfo").textContent = "💊 " + (cached.medName || "-") + " | Batch: " + (cached.batch || "-") + " | Bill: " + (cached.billNo || "-");
+    document.getElementById("soStatusSel").value = "Sold Out";
+    onStockOutStatusChange();
+    document.getElementById("soRowCard").style.display = "block";
+    return;
+  }
+  callApi("findStockInBill", bNo).then(function(res) {
+    if (!res || !res.found) { alert("Bill number nahi mila."); return; }
+    document.getElementById("soRowNumber").value = res.rowNumber || "";
+    document.getElementById("soRowInfo").textContent = "💊 " + (res.medName || "-") + " | Bill: " + (res.billNo || "-");
+    document.getElementById("soStatusSel").value = res.stockStatus || "Sold Out";
+    onStockOutStatusChange();
+    document.getElementById("soRowCard").style.display = "block";
+  }).catch(function(err) { alert("Error: " + err.message); });
+}
+
+function saveStockOutOnly() {
+  var rowNo = document.getElementById("soRowNumber").value;
+  var bNo = (document.getElementById("soBillInput").value || "").trim();
+  var status = document.getElementById("soStatusSel").value;
+  var stockOutDate = (document.getElementById("soDateInput").value || "").trim();
+  if (!rowNo && !bNo) { alert("Pehle row ya bill select karein!"); return; }
+
+  var btn = document.getElementById("bSaveStockOutOnly");
+  btn.disabled = true; btn.textContent = "⏳ Saving...";
+
+  callApi("updateStockOutStatusOnly", {
+    rowNumber: rowNo,
+    billNo: bNo,
+    stockStatus: status,
+    stockOutDate: status === "Sold Out" ? stockOutDate : ""
+  }).then(function(msg) {
+    btn.disabled = false; btn.textContent = "💾 Save Stock-Out Only";
+    document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>✓ " + (msg || "Stock-Out status updated (UTR/Payment untouched)!") + "</span>";
+    document.getElementById("soRowCard").style.display = "none";
+    loadStockOutTickerAlerts();
+  }).catch(function(err) {
+    btn.disabled = false; btn.textContent = "💾 Save Stock-Out Only";
+    alert("Error: " + err.message);
+  });
+}
+
 function openStockOutBillUpdate(billNo) {
   swTab("i");
-  swSub("upd");
-  if (billNo) searchBill(billNo);
+  swSub("stockOut");
+  if (billNo) {
+    document.getElementById("soBillInput").value = billNo;
+    lookupStockOutRow();
+  }
 }
