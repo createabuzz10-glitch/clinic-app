@@ -197,10 +197,14 @@
     </div>
 
     
-    <div id="stockOutTickerBar" style="display:none;background:#fee2e2;border:2px solid #dc2626;border-radius:10px;padding:6px 10px;margin-bottom:8px;overflow:hidden;white-space:nowrap;cursor:pointer;" onclick="onStockOutTickerClick()">
-      <div id="stockOutTickerText" style="display:inline-block;padding-left:100%;font-size:0.84rem;font-weight:800;color:#b91c1c;animation:tickerScroll 18s linear infinite;"></div>
+    <div id="stockOutTickerBar" style="display:none;background:#fee2e2;border:2px solid #dc2626;border-radius:10px;padding:7px 10px;margin-bottom:8px;overflow:hidden;white-space:nowrap;cursor:pointer;" onclick="onStockOutTickerClick()">
+      <div id="stockOutTickerText" style="display:inline-block;padding-left:100%;font-size:0.88rem;font-weight:800;color:#b91c1c;animation:tickerScroll 45s linear infinite;"></div>
     </div>
-    <style>@keyframes tickerScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }</style>
+    <style>
+      @keyframes tickerScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+      #stockOutTickerBar:hover #stockOutTickerText,
+      #stockOutTickerBar:active #stockOutTickerText { animation-play-state: paused; }
+    </style>
 
     <div id="offlineBanner" class="offline-banner">📡 Offline Mode: Internet disconnected. Cached data & draft billing active.</div>
 

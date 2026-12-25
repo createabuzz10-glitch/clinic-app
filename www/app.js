@@ -4117,6 +4117,8 @@ function loadStockOutTickerAlerts() {
         return "🚨 STOCK OUT: " + (x.medName || "") + " (Batch: " + (x.batch || "-") + ", Bill: " + (x.billNo || "-") + ")";
       }).join("   •   ");
       txt.textContent = msg + "   —   (Tap here to mark Sold Out)";
+      var dur = Math.max(35, Math.min(95, Math.round(txt.textContent.length * 0.45)));
+      txt.style.animationDuration = dur + "s";
       bar.style.display = "block";
     })
     .catch(function() {});
