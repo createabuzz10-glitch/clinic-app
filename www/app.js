@@ -1602,8 +1602,7 @@ function applyFontScale(idx) {
   document.documentElement.style.fontSize = (14 * parseFloat(lvl.scale)) + "px";
   var btn = document.getElementById("btnFontScaleToggle");
   if (btn) btn.textContent = "🔤 Font: " + lvl.label;
-  try { localStorage.setItem("mahajan_font_scale_idx",
-  "mahajan_stock_audit_data", String(fontScaleIdx)); } catch (e) {}
+  try { localStorage.setItem("mahajan_font_scale_idx", String(fontScaleIdx)); } catch (e) {}
 }
 
 function swSub(m) {
@@ -4123,10 +4122,10 @@ function loadStockOutTickerAlerts() {
       if (listBox) {
         var h = "";
         stockOutAlertsCache.forEach(function(x) {
-          var bNo = String(x.billNo || "").replace(/'/g, "\'");
+          var bNo = String(x.billNo || "").replace(/'/g, "\\'");
           h += "<div style=\'display:flex;justify-content:space-between;align-items:center;gap:6px;background:#fff;border:1px solid #fca5a5;border-radius:8px;padding:6px 8px;margin-bottom:5px;color:#0f172a;font-size:0.82rem;\'>" +
             "<div><b>" + (x.medName || "-") + "</b><br><span style=\'color:#64748b;\'>Batch: " + (x.batch || "-") + " | Bill: " + (x.billNo || "-") + "</span></div>" +
-            "<button type=\'button\' class=\'mini-btn\' style=\'background:#2563eb;\' onclick=\'event.stopPropagation();swTab(\\"i\\");swSub(\\"upd\\");searchBill(\\"" + bNo + "\\")\'>Update</button>" +
+            "<button type=\'button\' class=\'mini-btn\' style=\'background:#2563eb;\' onclick=\'openStockOutBillUpdate(\x22" + bNo + "\x22)\'>Update</button>" +
             "</div>";
         });
         listBox.innerHTML = h;
@@ -4144,4 +4143,10 @@ function toggleStockOutSection() {
 
 function onStockOutTickerClick() {
   toggleStockOutSection();
+}
+
+function openStockOutBillUpdate(billNo) {
+  swTab("i");
+  swSub("upd");
+  if (billNo) searchBill(billNo);
 }
