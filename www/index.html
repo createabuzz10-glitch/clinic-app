@@ -1891,20 +1891,22 @@ function applyFontScale(idx) {
 }
 
 function swSub(m) {
-  document.getElementById("panelNew").style.display = (m === "new" ? "block" : "none");
-  document.getElementById("panelUpd").style.display = (m === "upd" ? "block" : "none");
-  document.getElementById("panelDues").style.display = (m === "dues" ? "block" : "none");
-  document.getElementById("panelMedSrch").style.display = (m === "medSrch" ? "block" : "none");
-  if (document.getElementById("panelStockOut")) document.getElementById("panelStockOut").style.display = (m === "stockOut" ? "block" : "none");
-  document.getElementById("subNew").className = "sbtn " + (m === "new" ? "active" : "");
-  document.getElementById("subUpd").className = "sbtn " + (m === "upd" ? "active" : "");
-  document.getElementById("subDues").className = "sbtn " + (m === "dues" ? "active" : "");
-  document.getElementById("subMedSrch").className = "sbtn " + (m === "medSrch" ? "active" : "");
-  if (document.getElementById("subStockOut")) document.getElementById("subStockOut").className = "sbtn " + (m === "stockOut" ? "active" : "");
-  if (m === "stockOut") populateStockOutDropdown();
-  document.getElementById("stInMsg").innerHTML = "";
-  if (m === "upd") { populateUpdateBillDropdowns(); if (!unpaidBillsCache || !unpaidBillsCache.length) loadUnpaidDues(); }
-  if (m === "dues") loadUnpaidDues();
+  var panels = { new: "panelNew", upd: "panelUpd", dues: "panelDues", medSrch: "panelMedSrch", stockOut: "panelStockOut" };
+  var btns = { new: "subNew", upd: "subUpd", dues: "subDues", medSrch: "subMedSrch", stockOut: "subStockOut" };
+  Object.keys(panels).forEach(function(k) {
+    var p = document.getElementById(panels[k]);
+    if (p) p.style.display = (k === m ? "block" : "none");
+    var b = document.getElementById(btns[k]);
+    if (b) b.className = "sbtn" + (k === m ? " active" : "");
+  });
+  var msg = document.getElementById("stInMsg");
+  if (msg) msg.innerHTML = "";
+  if (m === "stockOut" && typeof populateStockOutDropdown === "function") populateStockOutDropdown();
+  if (m === "upd") {
+    if (typeof populateUpdateBillDropdowns === "function") populateUpdateBillDropdowns();
+    if ((!unpaidBillsCache || !unpaidBillsCache.length) && typeof loadUnpaidDues === "function") loadUnpaidDues();
+  }
+  if (m === "dues" && typeof loadUnpaidDues === "function") loadUnpaidDues();
 }
 
 function onNewStockBillStatusChange() {
