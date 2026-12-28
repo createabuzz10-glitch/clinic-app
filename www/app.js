@@ -369,10 +369,10 @@ function renderStockCategoryChips() {
   });
   var keys = Object.keys(cats).sort();
   if (!keys.length) { box.innerHTML = ""; return; }
-  var h = "<button type='button' class='chip" + (currentStockCategory === "all" ? " active" : "") + "' onclick='setStockCategory("all")'>All Categories</button>";
+  var h = "<button type='button' class='chip" + (currentStockCategory === "all" ? " active" : "") + "' onclick='setStockCategory(\"all\")'>All Categories</button>";
   keys.forEach(function(k) {
     var safeK = k.replace(/'/g, "\'").replace(/"/g, "&quot;");
-    h += "<button type='button' class='chip" + (currentStockCategory === k ? " active" : "") + "' onclick='setStockCategory("" + safeK + "")'>" + k + " (" + cats[k] + ")</button>";
+    h += "<button type='button' class='chip" + (currentStockCategory === k ? " active" : "") + "' onclick='setStockCategory(\"" + safeK + "\")'>" + k + " (" + cats[k] + ")</button>";
   });
   box.innerHTML = h;
 }
