@@ -716,29 +716,130 @@ function pMed() {
   renderFilteredStock();
 }
 
-// Voice Search
-function startVoiceSearch(inputId) {
-  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    alert("Is browser mein Voice Search support nahi hai. Chrome/Opera ka latest version use karein.");
+// Voice Search (ON by default, supports English/Medicine & Hindi, live pulse + toast)
+var _activeVoiceRec = null;
+var _voiceToastTimer = null;
+
+function isVoiceSearchEnabled() {
+  try {
+    var v = localStorage.getItem("mahajan_voice_search_enabled");
+    return v === null ? true : (v === "1");
+  } catch (e) { return true; }
+}
+
+function getVoiceSearchLang() {
+  try { return localStorage.getItem("mahajan_voice_lang") || "en-IN"; } catch (e) { return "en-IN"; }
+}
+
+function applyVoiceSearchUIState() {
+  var on = isVoiceSearchEnabled();
+  document.body.classList.toggle("voice-off", !on);
+  var chk = document.getElementById("chkVoiceSearchEnabled");
+  if (chk) chk.checked = on;
+  var sel = document.getElementById("voiceLangSel");
+  if (sel) sel.value = getVoiceSearchLang();
+}
+
+function toggleVoiceSearchEnabled(checked) {
+  try { localStorage.setItem("mahajan_voice_search_enabled", checked ? "1" : "0"); } catch (e) {}
+  applyVoiceSearchUIState();
+  pushSettingsToCloud();
+}
+
+function setVoiceSearchLang(lang) {
+  var clean = (lang === "hi-IN") ? "hi-IN" : "en-IN";
+  try { localStorage.setItem("mahajan_voice_lang", clean); } catch (e) {}
+  pushSettingsToCloud();
+}
+
+function showVoiceToast(msg, borderColor, autoHideMs) {
+  var t = document.getElementById("voiceToast");
+  if (!t) return;
+  clearTimeout(_voiceToastTimer);
+  t.textContent = msg;
+  t.style.borderColor = borderColor || "#22c55e";
+  t.style.display = "block";
+  if (autoHideMs) {
+    _voiceToastTimer = setTimeout(function() { t.style.display = "none"; }, autoHideMs);
+  }
+}
+
+function hideVoiceToast() {
+  clearTimeout(_voiceToastTimer);
+  var t = document.getElementById("voiceToast");
+  if (t) t.style.display = "none";
+}
+
+function startVoiceSearch(inputId, triggerBtn) {
+  if (!isVoiceSearchEnabled()) {
+    alert("Voice Search abhi Settings mein OFF hai. Menu → Settings se ON karein.");
     return;
   }
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert("Is browser/WebView mein Voice Search support nahi hai. Chrome/Opera ka latest version use karein ya keyboard mic (🎤) dabayein.");
+    return;
+  }
+  if (_activeVoiceRec) {
+    try { _activeVoiceRec.stop(); } catch (e) {}
+    _activeVoiceRec = null;
+    document.querySelectorAll(".voice-mic-btn.voice-active").forEach(function(b) { b.classList.remove("voice-active"); });
+    hideVoiceToast();
+    return;
+  }
+
   var rec = new SpeechRecognition();
-  rec.lang = "en-IN";
+  _activeVoiceRec = rec;
+  rec.lang = getVoiceSearchLang();
   rec.interimResults = false;
   rec.maxAlternatives = 1;
+
+  if (triggerBtn) triggerBtn.classList.add("voice-active");
+  showVoiceToast(rec.lang === "hi-IN" ? "🎤 बोलिए... सुन रहे हैं (हिंदी)" : "🎤 बोलिए... Listening (Medicine / Name)", "#22c55e", 0);
+
   rec.onresult = function(event) {
-    var spoken = event.results[0][0].transcript || "";
+    var raw = (event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript) || "";
+    var spoken = raw.replace(/[.,!?।]+$/g, "").trim();
     var inp = document.getElementById(inputId);
-    if (inp) {
+    if (inp && spoken) {
       inp.value = spoken;
       if (inputId === "tSrch") fStock();
+      else if (inputId === "histSearchInput") renderBillsLog();
+      else if (inputId === "duesSearchInput") renderFilteredDuesList();
+      else if (inputId === "auditSearchInput") renderAuditList();
+      else if (inputId === "pNm") { autoCapitalizePatientName(); saveDraftBill(); }
+      else if (inputId === "srchMedBillQuery") { doSearchBillsByMed(); }
+      else if (inputId.indexOf("medInp_") === 0) {
+        var rId = parseInt(inputId.replace("medInp_", ""), 10);
+        if (!isNaN(rId)) { onM(rId); saveDraftBill(); }
+      }
+      showVoiceToast("✅ सुना गया: " + spoken, "#22c55e", 2200);
     }
   };
   rec.onerror = function(e) {
-    alert("Voice search error: " + (e.error || "try again"));
+    var code = (e && e.error) || "";
+    var msg = "Voice error: " + (code || "try again");
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      msg = "🎤 Mic permission denied! Phone Settings → App Permissions → Microphone ON karein.";
+    } else if (code === "no-speech") {
+      msg = "🎤 Koi aawaz nahi sunai di — phir se try karein.";
+    } else if (code === "network") {
+      msg = "📡 Voice Search ke liye internet zaroori hai.";
+    }
+    showVoiceToast(msg, "#ef4444", 3500);
   };
-  rec.start();
+  rec.onend = function() {
+    _activeVoiceRec = null;
+    if (triggerBtn) triggerBtn.classList.remove("voice-active");
+    document.querySelectorAll(".voice-mic-btn.voice-active").forEach(function(b) { b.classList.remove("voice-active"); });
+  };
+  try {
+    rec.start();
+  } catch (err) {
+    _activeVoiceRec = null;
+    if (triggerBtn) triggerBtn.classList.remove("voice-active");
+    showVoiceToast("⚠️ Mic start nahi hua: " + err.message, "#ef4444", 3000);
+  }
 }
 
 // ==========================================
@@ -779,7 +880,10 @@ function aRow() {
 
   d.innerHTML = (rCount > 1 ? "<button class='bdel' onclick='delR(" + rCount + "); saveDraftBill();'>×</button>" : "") +
     "<label>Type or Select Medicine Name:</label>" +
-    "<input type='text' list='medDatalist' class='sm-input' placeholder='Type medicine name...' onchange='onM(" + rCount + "); saveDraftBill();' oninput='onM(" + rCount + "); saveDraftBill();'>" +
+    "<div class='voice-input-row'>" +
+      "<input type='text' id='medInp_" + rCount + "' list='medDatalist' class='sm-input' placeholder='Type or speak medicine...' onchange='onM(" + rCount + "); saveDraftBill();' oninput='onM(" + rCount + "); saveDraftBill();'>" +
+      "<button type='button' class='voice-mic-btn' onclick='startVoiceSearch(\"medInp_" + rCount + "\", this)' title='Speak Medicine Name'>🎤</button>" +
+    "</div>" +
     "<label style='margin-top:6px;'>🏷️ Batch (FEFO Auto-Selected):</label>" +
     "<select class='sbatch' onchange='onBatchChange(" + rCount + "); saveDraftBill();'><option value=''>-- Auto FEFO --</option></select>" +
     "<div class='g3'>" +
@@ -1479,34 +1583,71 @@ function openBillPreview() {
     items: its
   };
 
-  var html = "<p><b>Receipt:</b> " + currentBillPayload.recNo + " | <b>Date:</b> " + currentBillPayload.date + "</p>";
-  html += "<p><b>Patient:</b> " + currentBillPayload.patientName + " (" + (currentBillPayload.mobile || "No Mobile") + ")</p>";
-  html += "<p><b>Payment:</b> " + currentBillPayload.payMode +
-    (splitDetail ? " (Cash ₹" + splitDetail.cash.toFixed(2) + " + Online ₹" + splitDetail.online.toFixed(2) + ")" : "") +
-    " | <b>Dr:</b> " + (currentBillPayload.doctor || "None") + "</p>";
-  html += "<table class='preview-table'><thead><tr><th>Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>";
-  var medTotal = 0;
-  for (var k = 0; k < its.length; k++) {
-    html += "<tr><td>" + its[k].name + " <span style='font-size: 0.72rem;color:var(--text-muted);'>(" + its[k].batch + ")</span></td><td>" + its[k].qtyStr + "</td><td>₹" + its[k].amount.toFixed(2) + "</td></tr>";
-    medTotal += its[k].amount;
+  function escPrev(s) {
+    return String(s === undefined || s === null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-  html += "</tbody></table>";
+
+  var payCls = "pay-cash";
+  if (currentBillPayload.payMode === "Online") payCls = "pay-online";
+  else if (currentBillPayload.payMode === "Split") payCls = "pay-split";
+
+  var payLabel = escPrev(currentBillPayload.payMode || "Cash");
+  if (currentBillPayload.paidTo) payLabel += " • " + escPrev(currentBillPayload.paidTo);
+
+  var html = "";
+  if (currentBillPayload.isEdit) {
+    html += "<div class='preview-edit-banner'>✏️ Edit Mode: Purana Bill <b>" + escPrev(currentBillPayload.originalRecNo || currentBillPayload.recNo) + "</b> update hoga (naya duplicate nahi banega)</div>";
+  }
+
+  html += "<div class='preview-info-card'>";
+  html += "<div class='preview-info-grid'>";
+  html += "<span class='preview-pill'>🧾 " + escPrev(currentBillPayload.recNo) + "</span>";
+  html += "<span class='preview-pill'>📅 " + escPrev(currentBillPayload.date) + "</span>";
+  html += "</div>";
+  html += "<div class='preview-patient-name'>👤 " + escPrev(currentBillPayload.patientName) + "</div>";
+  html += "<div class='preview-meta-line'>📱 " + escPrev(currentBillPayload.mobile || "No Mobile Number") + " &nbsp;|&nbsp; 👨‍⚕️ Dr: " + escPrev(currentBillPayload.doctor || "No Stamp") + "</div>";
+  html += "<div style='margin-top:7px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;'>";
+  html += "<span class='preview-pill " + payCls + "'>💳 " + payLabel + "</span>";
+  if (splitDetail) {
+    html += "<span class='preview-pill pay-split'>Cash ₹" + splitDetail.cash.toFixed(2) + " + Online ₹" + splitDetail.online.toFixed(2) + "</span>";
+  }
+  html += "</div></div>";
+
+  var medTotal = 0;
+  if (its.length > 0) {
+    html += "<div class='preview-table-wrap'><table class='preview-table-lg'><thead><tr><th style='width:50%;'>💊 Medicine &amp; Batch</th><th style='width:25%;text-align:center;'>Qty</th><th style='width:25%;text-align:right;'>Amount</th></tr></thead><tbody>";
+    for (var k = 0; k < its.length; k++) {
+      var batchMeta = "Batch: " + escPrev(its[k].batch || "-") + ((its[k].expiry && its[k].expiry !== "-") ? (" • Exp: " + escPrev(its[k].expiry)) : "");
+      html += "<tr>";
+      html += "<td><b style='font-size:0.96rem;'>" + (k + 1) + ". " + escPrev(its[k].name) + "</b><span class='preview-item-sub'>" + batchMeta + "</span></td>";
+      html += "<td style='text-align:center;font-weight:700;'>" + escPrev(its[k].qtyStr) + "</td>";
+      html += "<td style='text-align:right;font-weight:900;font-size:0.97rem;white-space:nowrap;'>₹" + its[k].amount.toFixed(2) + "</td>";
+      html += "</tr>";
+      medTotal += its[k].amount;
+    }
+    html += "</tbody></table></div>";
+  } else {
+    html += "<div class='alert-box alert-info' style='margin:0 0 12px 0;text-align:center;'>ℹ️ No medicines added (Consultation / Procedure Only Bill)</div>";
+  }
 
   var baseMed = Math.max(0, medTotal - retAmt);
   var discount = baseMed * (discPct / 100);
   var netMedTotal = baseMed - discount;
   var rawGrand = netMedTotal + consultVal + extraAmt;
   var grand = roundOffEnabled ? Math.round(rawGrand) : rawGrand;
+  var rDiff = grand - rawGrand;
 
-  html += "<div style='margin-top:8px;background:var(--surface-box);padding:8px;border-radius:8px;'>";
-  html += "<div>Medicine Subtotal: ₹" + medTotal.toFixed(2) + "</div>";
-  if (retAmt > 0) html += "<div style='color:#ea580c;'>Medicine Return: -₹" + retAmt.toFixed(2) + "</div>";
-  html += "<div style='color:#dc2626;'>Discount (" + discPct + "%): -₹" + discount.toFixed(2) + "</div>";
-  html += "<div style='color:#16a34a;font-weight:bold;'>Net Medicine Total: ₹" + netMedTotal.toFixed(2) + "</div>";
-  if (consultVal > 0) html += "<div style='color:#2563eb;'>Consultation: ₹" + consultVal.toFixed(2) + "</div>";
-  if (extraAmt > 0 && extraName) html += "<div style='color:#d97706;'>" + extraName + ": ₹" + extraAmt.toFixed(2) + "</div>";
-  if (roundOffEnabled) html += "<div style='color:var(--text-muted);'>Round-Off Applied</div>";
-  html += "<div style='font-size: 1rem;font-weight:bold;color:#16a34a;margin-top:4px;'>Grand Total: ₹" + grand.toFixed(2) + "</div></div>";
+  html += "<div class='preview-totals-card'>";
+  html += "<div class='preview-tot-row row-sub'><span>💊 Medicine Subtotal (" + its.length + " item" + (its.length === 1 ? "" : "s") + ")</span><span>₹" + medTotal.toFixed(2) + "</span></div>";
+  if (retAmt > 0) html += "<div class='preview-tot-row row-ret'><span>↩️ Medicine Return / Credit</span><span>-₹" + retAmt.toFixed(2) + "</span></div>";
+  html += "<div class='preview-tot-row row-disc'><span>🏷️ Discount (" + discPct + "%)</span><span>-₹" + discount.toFixed(2) + "</span></div>";
+  html += "<div class='preview-tot-row row-net'><span>✅ Net Medicine Total</span><span>₹" + netMedTotal.toFixed(2) + "</span></div>";
+  if (consultVal > 0) html += "<div class='preview-tot-row row-consult'><span>🩺 Consultation Charges</span><span>₹" + consultVal.toFixed(2) + "</span></div>";
+  if (extraAmt > 0 && extraName) html += "<div class='preview-tot-row row-extra'><span>⚡ " + escPrev(extraName) + "</span><span>₹" + extraAmt.toFixed(2) + "</span></div>";
+  if (roundOffEnabled) html += "<div class='preview-tot-row row-round'><span>🎯 Round-Off Adjustment</span><span>" + (rDiff >= 0 ? "+₹" : "-₹") + Math.abs(rDiff).toFixed(2) + "</span></div>";
+  html += "<div class='preview-grand-banner'><span class='pg-label'>💰 GRAND TOTAL</span><span class='pg-val'>₹" + grand.toFixed(2) + "</span></div>";
+  html += "</div>";
 
   document.getElementById("previewBody").innerHTML = html;
   document.getElementById("previewModal").style.display = "flex";
@@ -3063,6 +3204,7 @@ window.onload = function() {
     if (savedBg) applyCustomBgColor(savedBg, true);
     var mChk = document.getElementById("chkShowMarginBadge");
     if (mChk) mChk.checked = isMarginBadgeEnabled();
+    applyVoiceSearchUIState();
   } catch (e) {}
 
   updateOnlineStatus();
@@ -3329,8 +3471,12 @@ function submitInvoiceReturn() {
       btn.disabled = false;
       btn.textContent = "↩️ Process Return & Update Stock";
       updateLocalBillAfterReturn(payload);
+      var warnHtml = "";
+      if (res && Array.isArray(res.warnings) && res.warnings.length) {
+        warnHtml = "<div class='alert-box alert-warn' style='margin-top:6px;'>⚠️ Manual Check Needed:<br>" + res.warnings.join("<br>") + "</div>";
+      }
       document.getElementById("retInvStatus").innerHTML =
-        "<div class='alert-box alert-info'>✅ " + ((res && res.msg) ? res.msg : ("Return processed! ₹" + totalNetRefund.toFixed(2) + " adjusted & Master Stock updated.")) + "</div>";
+        "<div class='alert-box alert-info'>✅ " + ((res && res.msg) ? res.msg : ("Return processed! ₹" + totalNetRefund.toFixed(2) + " adjusted & Master Stock updated.")) + "</div>" + warnHtml;
       document.getElementById("retInvoiceCard").style.display = "none";
       document.getElementById("retInvInput").value = "";
       populateReturnInvoiceDropdown();
@@ -4351,7 +4497,9 @@ var CLOUD_SYNC_KEYS = [
   "mahajan_font_family",
   "mahajan_custom_bg_color",
   "mahajan_show_margin_badge",
-  "mahajan_stock_rate_history"
+  "mahajan_stock_rate_history",
+  "mahajan_voice_search_enabled",
+  "mahajan_voice_lang"
 ];
 
 var _cloudPushTimer = null;
@@ -4386,6 +4534,7 @@ function syncSettingsFromCloud() {
         try {
           var savedTheme = localStorage.getItem("mahajan_theme") || "default-light";
           applyTheme(savedTheme, true);
+          applyVoiceSearchUIState();
           renderFilteredStock();
           checkAuditReminder();
         } catch (e) {}

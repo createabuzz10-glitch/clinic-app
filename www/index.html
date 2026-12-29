@@ -211,6 +211,230 @@
     .bg-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--border-color); cursor: pointer; display: inline-block; }
     .bg-swatch.active { border: 3px solid var(--primary); transform: scale(1.1); }
 
+
+    /* Upgraded Full-Size Highlighted Bill Preview Modal */
+    #previewModal { padding: 4px; align-items: stretch; }
+    .preview-modal-card {
+      width: 100%;
+      max-width: 720px;
+      margin: auto;
+      height: 95vh;
+      max-height: 96vh;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 14px;
+      border: 2.5px solid var(--primary);
+      box-shadow: 0 24px 48px rgba(0,0,0,0.55);
+    }
+    .preview-modal-hdr {
+      background: var(--primary-gradient);
+      color: #ffffff;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      border-bottom: 2px solid rgba(255,255,255,0.22);
+    }
+    .preview-modal-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 12px 18px 12px;
+      font-size: 0.96rem;
+      line-height: 1.45;
+      background: var(--card-bg);
+    }
+    .preview-edit-banner {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1.5px solid #f59e0b;
+      border-radius: 10px;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+      font-size: 0.88rem;
+      font-weight: 800;
+      text-align: center;
+    }
+    .preview-info-card {
+      background: var(--surface-box);
+      border: 1.5px solid var(--border-color);
+      border-left: 5px solid var(--primary);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .preview-info-grid {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .preview-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      background: var(--surface-soft);
+      color: var(--primary);
+      border: 1px solid var(--border-color);
+    }
+    .preview-pill.pay-cash { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .preview-pill.pay-online { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+    .preview-pill.pay-split { background: #f3e8ff; color: #6b21a8; border-color: #d8b4fe; }
+    .preview-patient-name {
+      font-size: 1.16rem;
+      font-weight: 900;
+      color: var(--text-main);
+      margin: 4px 0 2px 0;
+    }
+    .preview-meta-line {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-top: 3px;
+    }
+    .preview-table-wrap {
+      border: 1.5px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .preview-table-lg {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.94rem;
+      margin: 0;
+    }
+    .preview-table-lg th {
+      background: var(--surface-soft);
+      color: var(--text-main);
+      font-weight: 800;
+      font-size: 0.85rem;
+      padding: 9px 7px;
+      border-bottom: 2px solid var(--border-color);
+      text-align: left;
+    }
+    .preview-table-lg td {
+      padding: 10px 7px;
+      border-bottom: 1px solid var(--border-color);
+      vertical-align: top;
+      color: var(--text-main);
+    }
+    .preview-table-lg tbody tr:nth-child(even) { background: var(--surface-box); }
+    .preview-table-lg tbody tr:last-child td { border-bottom: none; }
+    .preview-item-sub {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .preview-totals-card {
+      background: var(--surface-box);
+      border: 2px solid var(--primary);
+      border-radius: 12px;
+      padding: 11px;
+      margin-top: 8px;
+    }
+    .preview-tot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin-bottom: 5px;
+      gap: 8px;
+    }
+    .preview-tot-row.row-sub { background: var(--surface-soft); color: var(--text-main); border: 1px solid var(--border-color); }
+    .preview-tot-row.row-ret { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+    .preview-tot-row.row-disc { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .preview-tot-row.row-net { background: #dcfce7; color: #14532d; border: 1.5px solid #4ade80; font-weight: 900; font-size: 1.04rem; }
+    .preview-tot-row.row-consult { background: #dbeafe; color: #1e3a8a; border: 1px solid #93c5fd; }
+    .preview-tot-row.row-extra { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .preview-tot-row.row-round { background: var(--surface-soft); color: var(--text-muted); border: 1px dashed var(--border-color); }
+    .preview-grand-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(135deg, #15803d 0%, #16a34a 100%);
+      color: #ffffff;
+      padding: 14px 14px;
+      border-radius: 11px;
+      margin-top: 8px;
+      font-weight: 900;
+      box-shadow: 0 6px 16px rgba(22, 163, 74, 0.35);
+    }
+    .preview-grand-banner .pg-label { font-size: 1.08rem; letter-spacing: 0.3px; }
+    .preview-grand-banner .pg-val { font-size: 1.5rem; }
+    .preview-modal-footer {
+      display: flex;
+      gap: 10px;
+      padding: 11px 12px;
+      background: var(--card-bg);
+      border-top: 2px solid var(--border-color);
+      flex-shrink: 0;
+      box-shadow: 0 -4px 14px rgba(0,0,0,0.1);
+    }
+
+    /* Voice Search Buttons & Listening Pulse */
+    .voice-input-row { display: flex; gap: 5px; align-items: stretch; }
+    .voice-input-row > input { flex: 1; }
+    .voice-mic-btn {
+      background: #0f766e;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 0 12px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      margin-top: 3px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 42px;
+      flex-shrink: 0;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .voice-mic-btn.voice-active {
+      background: #dc2626 !important;
+      animation: voicePulse 0.9s infinite alternate;
+    }
+    @keyframes voicePulse {
+      from { transform: scale(1); box-shadow: 0 0 0 0 rgba(220,38,38,0.65); }
+      to { transform: scale(1.06); box-shadow: 0 0 0 8px rgba(220,38,38,0); }
+    }
+    body.voice-off .voice-mic-btn { display: none !important; }
+    #voiceToast {
+      display: none;
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10050;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      border: 2px solid #22c55e;
+      max-width: 92vw;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
   </style>
 </head>
 <body>
@@ -302,7 +526,10 @@
       <div id="pastBillsBox" style="display:none;margin-top:6px;"></div>
 
       <label>Patient Name:</label>
-      <input type="text" id="pNm" placeholder="Enter patient full name..." oninput="saveDraftBill()" onblur="autoCapitalizePatientName()">
+      <div class="voice-input-row">
+        <input type="text" id="pNm" placeholder="Enter patient full name..." oninput="saveDraftBill()" onblur="autoCapitalizePatientName()">
+        <button type="button" class="voice-mic-btn" onclick="startVoiceSearch('pNm', this)" title="Speak Patient Name">🎤</button>
+      </div>
 
       <div class="g2" style="margin-top:2px;">
         <div>
@@ -432,7 +659,7 @@
 <div id="vS" style="display:none;">
       <div style="display:flex;gap:5px;">
         <input type="text" id="tSrch" placeholder="🔍 Search medicine name..." oninput="fStock()">
-        <button type="button" onclick="startVoiceSearch('tSrch')" style="background:#0f766e;color:#fff;border:none;border-radius:10px;padding:0 11px;font-weight:bold;margin-top:3px;cursor:pointer;" title="Voice Search">🎤</button>
+        <button type="button" class="voice-mic-btn" onclick="startVoiceSearch('tSrch', this)" title="Voice Search">🎤</button>
         <button type="button" onclick="loadStock()" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 11px;font-weight:bold;margin-top:3px;cursor:pointer;">🔄</button>
       </div>
       <select id="dMed" onchange="pMed()" style="margin-top:6px;"><option value="">-- Select medicine from list --</option></select>
@@ -462,7 +689,10 @@
       <div id="cStock" style="margin-top:10px;"><p style="text-align:center;color:var(--text-muted);font-weight:600;">Loading stock data...</p></div>
     </div>
 <div id="vH" style="display:none;">
-      <input type="text" id="histSearchInput" placeholder="🔍 Search by Patient Name, Mobile or INV- No..." oninput="renderBillsLog()" style="margin-bottom:8px;">
+      <div class="voice-input-row" style="margin-bottom:8px;">
+        <input type="text" id="histSearchInput" placeholder="🔍 Search by Patient Name, Mobile or INV- No..." oninput="renderBillsLog()">
+        <button type="button" class="voice-mic-btn" onclick="startVoiceSearch('histSearchInput', this)" title="Voice Search History">🎤</button>
+      </div>
       <div class="chip-row" id="historyFilterChips" style="margin-top:0;margin-bottom:8px;">
         <button type="button" class="chip active" data-hfilter="all" onclick="setHistoryFilter('all')">All</button>
         <button type="button" class="chip" data-hfilter="today" onclick="setHistoryFilter('today')">Today</button>
@@ -634,7 +864,10 @@
             </div>
           </div>
         </div>
-        <input type="text" id="duesSearchInput" placeholder="🔍 Filter dues by MR, Medicine or Bill No..." oninput="renderFilteredDuesList()" style="margin-top:6px;">
+        <div class="voice-input-row" style="margin-top:6px;">
+          <input type="text" id="duesSearchInput" placeholder="🔍 Filter dues by MR, Medicine or Bill No..." oninput="renderFilteredDuesList()">
+          <button type="button" class="voice-mic-btn" onclick="startVoiceSearch('duesSearchInput', this)" title="Voice Search Dues">🎤</button>
+        </div>
         <div class="chip-row" id="duesAgeChips" style="margin-top:6px;">
           <button type="button" class="chip active" data-dage="all" onclick="setDuesAgeFilter('all')">All Dues</button>
           <button type="button" class="chip" data-dage="30plus" onclick="setDuesAgeFilter('30plus')">🔴 30+ Days</button>
@@ -651,7 +884,8 @@
         <label>🔍 Search Supplier Bills by Medicine Name:</label>
         <div style="display:flex;gap:6px;">
           <input type="text" id="srchMedBillQuery" placeholder="e.g. Moxclav or Sinomet...">
-          <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;" onclick="doSearchBillsByMed()">Search</button>
+          <button type="button" class="voice-mic-btn" onclick="startVoiceSearch('srchMedBillQuery', this)" title="Voice Search Medicine">🎤</button>
+          <button type="button" style="background:var(--primary);color:#fff;border:none;border-radius:10px;padding:0 14px;font-weight:bold;cursor:pointer;margin-top:3px;" onclick="doSearchBillsByMed()">Search</button>
         </div>
         <div id="medBillResults" style="margin-top:10px;"></div>
       </div>
@@ -795,6 +1029,18 @@
           </label>
         </div>
 
+        <div style="margin-top:10px;background:var(--surface-box);border:1.5px solid var(--border-color);border-radius:10px;padding:9px;">
+          <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;font-size:0.86rem;">
+            <input type="checkbox" id="chkVoiceSearchEnabled" checked style="width:18px;height:18px;margin:0;" onchange="toggleVoiceSearchEnabled(this.checked)">
+            <span>🎤 Voice Search / बोलकर खोजें (ON / OFF)</span>
+          </label>
+          <label style="margin-top:8px;font-size:0.82rem;">🗣️ Voice Search Language:</label>
+          <select id="voiceLangSel" onchange="setVoiceSearchLang(this.value)">
+            <option value="en-IN">English (India) — Medicines &amp; Names</option>
+            <option value="hi-IN">हिन्दी (India) — बोलकर हिंदी खोज</option>
+          </select>
+        </div>
+
         <div class="g2" style="margin-top:10px;">
           <button type="button" class="btn-sec" onclick="pullRefreshCurrentTab()">⬇️ Refresh Data</button>
           <button type="button" class="btn-sec" onclick="openAiKeyModal()">🔑 Gemini AI Key</button>
@@ -807,17 +1053,31 @@
     </div>
   </div>
 
-<!-- BILL PREVIEW MODAL -->
-  <div class="modal-overlay" id="previewModal">
+  <!-- MEDICINE SALES HISTORY MODAL (Feature #18) -->
+  <div class="modal-overlay" id="medSalesHistModal">
     <div class="modal-card">
-      <div class="bill-preview-header">
-        <h3 style="margin:0;color:var(--primary);">🏥 MAHAJAN E.N.T. CLINIC</h3>
-        <p style="margin:2px 0;font-size: 0.79rem;color:#0d9488;font-weight:bold;">Receipt Preview</p>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 style="margin:0;color:var(--primary);" id="medSalesHistTitle">📊 Medicine Sales History</h3>
+        <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeMedSalesHistModal()">✖</button>
       </div>
-      <div id="previewBody" style="font-size: 0.86rem;"></div>
-      <div style="display:flex;gap:6px;margin-top:14px;">
-        <button type="button" onclick="closeBillPreview()" style="flex:1;padding:10px;background:var(--surface-soft);color:var(--text-main);border:1px solid var(--border-color);border-radius:10px;font-weight:bold;cursor:pointer;">✏️ Edit</button>
-        <button type="button" class="bsub btn-grn" id="bConfirmBill" onclick="confirmBillSubmit()" style="flex:1.2;margin:0;padding:10px;">✅ Confirm & Save PDF</button>
+      <div id="medSalesHistBody" style="max-height:55vh;overflow-y:auto;font-size:0.84rem;"></div>
+    </div>
+  </div>
+
+<!-- BILL PREVIEW MODAL (Large & Highlighted) -->
+  <div class="modal-overlay" id="previewModal">
+    <div class="modal-card preview-modal-card">
+      <div class="preview-modal-hdr">
+        <div style="text-align:left;">
+          <h3 style="margin:0;font-size:1.18rem;font-weight:900;letter-spacing:0.3px;">🏥 MAHAJAN E.N.T. CLINIC</h3>
+          <div style="font-size:0.8rem;opacity:0.92;font-weight:700;">📄 Bill Preview — सेव करने से पहले जाँच लें</div>
+        </div>
+        <button type="button" onclick="closeBillPreview()" style="background:rgba(255,255,255,0.22);color:#fff;border:1.5px solid rgba(255,255,255,0.55);border-radius:9px;padding:6px 11px;font-size:1rem;font-weight:900;cursor:pointer;">✕</button>
+      </div>
+      <div id="previewBody" class="preview-modal-body"></div>
+      <div class="preview-modal-footer">
+        <button type="button" onclick="closeBillPreview()" style="flex:0.95;padding:13px 10px;background:var(--surface-soft);color:var(--text-main);border:2px solid var(--border-color);border-radius:11px;font-size:1rem;font-weight:800;cursor:pointer;">✏️ Edit / सुधारें</button>
+        <button type="button" class="bsub btn-grn" id="bConfirmBill" onclick="confirmBillSubmit()" style="flex:1.45;margin:0;padding:13px 10px;font-size:1.04rem;font-weight:900;">✅ Confirm &amp; Save PDF</button>
       </div>
     </div>
   </div>
@@ -909,7 +1169,10 @@
         </div>
         <div id="auditReminderSavedMsg" style="font-size:0.78rem;font-weight:700;color:#16a34a;margin-top:4px;"></div>
       </div>
-      <input type="text" id="auditSearchInput" placeholder="🔍 Filter medicine to tally..." oninput="renderAuditList()" style="margin-bottom:8px;">
+      <div class="voice-input-row" style="margin-bottom:8px;">
+        <input type="text" id="auditSearchInput" placeholder="🔍 Filter medicine to tally..." oninput="renderAuditList()">
+        <button type="button" class="voice-mic-btn" onclick="startVoiceSearch('auditSearchInput', this)" title="Voice Search Audit">🎤</button>
+      </div>
       <div id="auditListArea" style="max-height:45vh;overflow-y:auto;"></div>
       <div style="display:flex;gap:6px;margin-top:10px;">
         <button type="button" class="bsub btn-grn" style="margin:0;flex:1;padding:10px;" onclick="saveStockAudit()">💾 Save Audit</button>
@@ -1012,6 +1275,8 @@
     </div>
   </div>
 
+
+  <div id="voiceToast"></div>
 
   <script>
 var editingOriginalRecNo = null;
@@ -1732,29 +1997,130 @@ function pMed() {
   renderFilteredStock();
 }
 
-// Voice Search
-function startVoiceSearch(inputId) {
-  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    alert("Is browser mein Voice Search support nahi hai. Chrome/Opera ka latest version use karein.");
+// Voice Search (ON by default, supports English/Medicine & Hindi, live pulse + toast)
+var _activeVoiceRec = null;
+var _voiceToastTimer = null;
+
+function isVoiceSearchEnabled() {
+  try {
+    var v = localStorage.getItem("mahajan_voice_search_enabled");
+    return v === null ? true : (v === "1");
+  } catch (e) { return true; }
+}
+
+function getVoiceSearchLang() {
+  try { return localStorage.getItem("mahajan_voice_lang") || "en-IN"; } catch (e) { return "en-IN"; }
+}
+
+function applyVoiceSearchUIState() {
+  var on = isVoiceSearchEnabled();
+  document.body.classList.toggle("voice-off", !on);
+  var chk = document.getElementById("chkVoiceSearchEnabled");
+  if (chk) chk.checked = on;
+  var sel = document.getElementById("voiceLangSel");
+  if (sel) sel.value = getVoiceSearchLang();
+}
+
+function toggleVoiceSearchEnabled(checked) {
+  try { localStorage.setItem("mahajan_voice_search_enabled", checked ? "1" : "0"); } catch (e) {}
+  applyVoiceSearchUIState();
+  pushSettingsToCloud();
+}
+
+function setVoiceSearchLang(lang) {
+  var clean = (lang === "hi-IN") ? "hi-IN" : "en-IN";
+  try { localStorage.setItem("mahajan_voice_lang", clean); } catch (e) {}
+  pushSettingsToCloud();
+}
+
+function showVoiceToast(msg, borderColor, autoHideMs) {
+  var t = document.getElementById("voiceToast");
+  if (!t) return;
+  clearTimeout(_voiceToastTimer);
+  t.textContent = msg;
+  t.style.borderColor = borderColor || "#22c55e";
+  t.style.display = "block";
+  if (autoHideMs) {
+    _voiceToastTimer = setTimeout(function() { t.style.display = "none"; }, autoHideMs);
+  }
+}
+
+function hideVoiceToast() {
+  clearTimeout(_voiceToastTimer);
+  var t = document.getElementById("voiceToast");
+  if (t) t.style.display = "none";
+}
+
+function startVoiceSearch(inputId, triggerBtn) {
+  if (!isVoiceSearchEnabled()) {
+    alert("Voice Search abhi Settings mein OFF hai. Menu → Settings se ON karein.");
     return;
   }
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert("Is browser/WebView mein Voice Search support nahi hai. Chrome/Opera ka latest version use karein ya keyboard mic (🎤) dabayein.");
+    return;
+  }
+  if (_activeVoiceRec) {
+    try { _activeVoiceRec.stop(); } catch (e) {}
+    _activeVoiceRec = null;
+    document.querySelectorAll(".voice-mic-btn.voice-active").forEach(function(b) { b.classList.remove("voice-active"); });
+    hideVoiceToast();
+    return;
+  }
+
   var rec = new SpeechRecognition();
-  rec.lang = "en-IN";
+  _activeVoiceRec = rec;
+  rec.lang = getVoiceSearchLang();
   rec.interimResults = false;
   rec.maxAlternatives = 1;
+
+  if (triggerBtn) triggerBtn.classList.add("voice-active");
+  showVoiceToast(rec.lang === "hi-IN" ? "🎤 बोलिए... सुन रहे हैं (हिंदी)" : "🎤 बोलिए... Listening (Medicine / Name)", "#22c55e", 0);
+
   rec.onresult = function(event) {
-    var spoken = event.results[0][0].transcript || "";
+    var raw = (event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript) || "";
+    var spoken = raw.replace(/[.,!?।]+$/g, "").trim();
     var inp = document.getElementById(inputId);
-    if (inp) {
+    if (inp && spoken) {
       inp.value = spoken;
       if (inputId === "tSrch") fStock();
+      else if (inputId === "histSearchInput") renderBillsLog();
+      else if (inputId === "duesSearchInput") renderFilteredDuesList();
+      else if (inputId === "auditSearchInput") renderAuditList();
+      else if (inputId === "pNm") { autoCapitalizePatientName(); saveDraftBill(); }
+      else if (inputId === "srchMedBillQuery") { doSearchBillsByMed(); }
+      else if (inputId.indexOf("medInp_") === 0) {
+        var rId = parseInt(inputId.replace("medInp_", ""), 10);
+        if (!isNaN(rId)) { onM(rId); saveDraftBill(); }
+      }
+      showVoiceToast("✅ सुना गया: " + spoken, "#22c55e", 2200);
     }
   };
   rec.onerror = function(e) {
-    alert("Voice search error: " + (e.error || "try again"));
+    var code = (e && e.error) || "";
+    var msg = "Voice error: " + (code || "try again");
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      msg = "🎤 Mic permission denied! Phone Settings → App Permissions → Microphone ON karein.";
+    } else if (code === "no-speech") {
+      msg = "🎤 Koi aawaz nahi sunai di — phir se try karein.";
+    } else if (code === "network") {
+      msg = "📡 Voice Search ke liye internet zaroori hai.";
+    }
+    showVoiceToast(msg, "#ef4444", 3500);
   };
-  rec.start();
+  rec.onend = function() {
+    _activeVoiceRec = null;
+    if (triggerBtn) triggerBtn.classList.remove("voice-active");
+    document.querySelectorAll(".voice-mic-btn.voice-active").forEach(function(b) { b.classList.remove("voice-active"); });
+  };
+  try {
+    rec.start();
+  } catch (err) {
+    _activeVoiceRec = null;
+    if (triggerBtn) triggerBtn.classList.remove("voice-active");
+    showVoiceToast("⚠️ Mic start nahi hua: " + err.message, "#ef4444", 3000);
+  }
 }
 
 // ==========================================
@@ -1795,7 +2161,10 @@ function aRow() {
 
   d.innerHTML = (rCount > 1 ? "<button class='bdel' onclick='delR(" + rCount + "); saveDraftBill();'>×</button>" : "") +
     "<label>Type or Select Medicine Name:</label>" +
-    "<input type='text' list='medDatalist' class='sm-input' placeholder='Type medicine name...' onchange='onM(" + rCount + "); saveDraftBill();' oninput='onM(" + rCount + "); saveDraftBill();'>" +
+    "<div class='voice-input-row'>" +
+      "<input type='text' id='medInp_" + rCount + "' list='medDatalist' class='sm-input' placeholder='Type or speak medicine...' onchange='onM(" + rCount + "); saveDraftBill();' oninput='onM(" + rCount + "); saveDraftBill();'>" +
+      "<button type='button' class='voice-mic-btn' onclick='startVoiceSearch(\"medInp_" + rCount + "\", this)' title='Speak Medicine Name'>🎤</button>" +
+    "</div>" +
     "<label style='margin-top:6px;'>🏷️ Batch (FEFO Auto-Selected):</label>" +
     "<select class='sbatch' onchange='onBatchChange(" + rCount + "); saveDraftBill();'><option value=''>-- Auto FEFO --</option></select>" +
     "<div class='g3'>" +
@@ -2495,34 +2864,71 @@ function openBillPreview() {
     items: its
   };
 
-  var html = "<p><b>Receipt:</b> " + currentBillPayload.recNo + " | <b>Date:</b> " + currentBillPayload.date + "</p>";
-  html += "<p><b>Patient:</b> " + currentBillPayload.patientName + " (" + (currentBillPayload.mobile || "No Mobile") + ")</p>";
-  html += "<p><b>Payment:</b> " + currentBillPayload.payMode +
-    (splitDetail ? " (Cash ₹" + splitDetail.cash.toFixed(2) + " + Online ₹" + splitDetail.online.toFixed(2) + ")" : "") +
-    " | <b>Dr:</b> " + (currentBillPayload.doctor || "None") + "</p>";
-  html += "<table class='preview-table'><thead><tr><th>Item</th><th>Qty</th><th>Amt</th></tr></thead><tbody>";
-  var medTotal = 0;
-  for (var k = 0; k < its.length; k++) {
-    html += "<tr><td>" + its[k].name + " <span style='font-size: 0.72rem;color:var(--text-muted);'>(" + its[k].batch + ")</span></td><td>" + its[k].qtyStr + "</td><td>₹" + its[k].amount.toFixed(2) + "</td></tr>";
-    medTotal += its[k].amount;
+  function escPrev(s) {
+    return String(s === undefined || s === null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
-  html += "</tbody></table>";
+
+  var payCls = "pay-cash";
+  if (currentBillPayload.payMode === "Online") payCls = "pay-online";
+  else if (currentBillPayload.payMode === "Split") payCls = "pay-split";
+
+  var payLabel = escPrev(currentBillPayload.payMode || "Cash");
+  if (currentBillPayload.paidTo) payLabel += " • " + escPrev(currentBillPayload.paidTo);
+
+  var html = "";
+  if (currentBillPayload.isEdit) {
+    html += "<div class='preview-edit-banner'>✏️ Edit Mode: Purana Bill <b>" + escPrev(currentBillPayload.originalRecNo || currentBillPayload.recNo) + "</b> update hoga (naya duplicate nahi banega)</div>";
+  }
+
+  html += "<div class='preview-info-card'>";
+  html += "<div class='preview-info-grid'>";
+  html += "<span class='preview-pill'>🧾 " + escPrev(currentBillPayload.recNo) + "</span>";
+  html += "<span class='preview-pill'>📅 " + escPrev(currentBillPayload.date) + "</span>";
+  html += "</div>";
+  html += "<div class='preview-patient-name'>👤 " + escPrev(currentBillPayload.patientName) + "</div>";
+  html += "<div class='preview-meta-line'>📱 " + escPrev(currentBillPayload.mobile || "No Mobile Number") + " &nbsp;|&nbsp; 👨‍⚕️ Dr: " + escPrev(currentBillPayload.doctor || "No Stamp") + "</div>";
+  html += "<div style='margin-top:7px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;'>";
+  html += "<span class='preview-pill " + payCls + "'>💳 " + payLabel + "</span>";
+  if (splitDetail) {
+    html += "<span class='preview-pill pay-split'>Cash ₹" + splitDetail.cash.toFixed(2) + " + Online ₹" + splitDetail.online.toFixed(2) + "</span>";
+  }
+  html += "</div></div>";
+
+  var medTotal = 0;
+  if (its.length > 0) {
+    html += "<div class='preview-table-wrap'><table class='preview-table-lg'><thead><tr><th style='width:50%;'>💊 Medicine &amp; Batch</th><th style='width:25%;text-align:center;'>Qty</th><th style='width:25%;text-align:right;'>Amount</th></tr></thead><tbody>";
+    for (var k = 0; k < its.length; k++) {
+      var batchMeta = "Batch: " + escPrev(its[k].batch || "-") + ((its[k].expiry && its[k].expiry !== "-") ? (" • Exp: " + escPrev(its[k].expiry)) : "");
+      html += "<tr>";
+      html += "<td><b style='font-size:0.96rem;'>" + (k + 1) + ". " + escPrev(its[k].name) + "</b><span class='preview-item-sub'>" + batchMeta + "</span></td>";
+      html += "<td style='text-align:center;font-weight:700;'>" + escPrev(its[k].qtyStr) + "</td>";
+      html += "<td style='text-align:right;font-weight:900;font-size:0.97rem;white-space:nowrap;'>₹" + its[k].amount.toFixed(2) + "</td>";
+      html += "</tr>";
+      medTotal += its[k].amount;
+    }
+    html += "</tbody></table></div>";
+  } else {
+    html += "<div class='alert-box alert-info' style='margin:0 0 12px 0;text-align:center;'>ℹ️ No medicines added (Consultation / Procedure Only Bill)</div>";
+  }
 
   var baseMed = Math.max(0, medTotal - retAmt);
   var discount = baseMed * (discPct / 100);
   var netMedTotal = baseMed - discount;
   var rawGrand = netMedTotal + consultVal + extraAmt;
   var grand = roundOffEnabled ? Math.round(rawGrand) : rawGrand;
+  var rDiff = grand - rawGrand;
 
-  html += "<div style='margin-top:8px;background:var(--surface-box);padding:8px;border-radius:8px;'>";
-  html += "<div>Medicine Subtotal: ₹" + medTotal.toFixed(2) + "</div>";
-  if (retAmt > 0) html += "<div style='color:#ea580c;'>Medicine Return: -₹" + retAmt.toFixed(2) + "</div>";
-  html += "<div style='color:#dc2626;'>Discount (" + discPct + "%): -₹" + discount.toFixed(2) + "</div>";
-  html += "<div style='color:#16a34a;font-weight:bold;'>Net Medicine Total: ₹" + netMedTotal.toFixed(2) + "</div>";
-  if (consultVal > 0) html += "<div style='color:#2563eb;'>Consultation: ₹" + consultVal.toFixed(2) + "</div>";
-  if (extraAmt > 0 && extraName) html += "<div style='color:#d97706;'>" + extraName + ": ₹" + extraAmt.toFixed(2) + "</div>";
-  if (roundOffEnabled) html += "<div style='color:var(--text-muted);'>Round-Off Applied</div>";
-  html += "<div style='font-size: 1rem;font-weight:bold;color:#16a34a;margin-top:4px;'>Grand Total: ₹" + grand.toFixed(2) + "</div></div>";
+  html += "<div class='preview-totals-card'>";
+  html += "<div class='preview-tot-row row-sub'><span>💊 Medicine Subtotal (" + its.length + " item" + (its.length === 1 ? "" : "s") + ")</span><span>₹" + medTotal.toFixed(2) + "</span></div>";
+  if (retAmt > 0) html += "<div class='preview-tot-row row-ret'><span>↩️ Medicine Return / Credit</span><span>-₹" + retAmt.toFixed(2) + "</span></div>";
+  html += "<div class='preview-tot-row row-disc'><span>🏷️ Discount (" + discPct + "%)</span><span>-₹" + discount.toFixed(2) + "</span></div>";
+  html += "<div class='preview-tot-row row-net'><span>✅ Net Medicine Total</span><span>₹" + netMedTotal.toFixed(2) + "</span></div>";
+  if (consultVal > 0) html += "<div class='preview-tot-row row-consult'><span>🩺 Consultation Charges</span><span>₹" + consultVal.toFixed(2) + "</span></div>";
+  if (extraAmt > 0 && extraName) html += "<div class='preview-tot-row row-extra'><span>⚡ " + escPrev(extraName) + "</span><span>₹" + extraAmt.toFixed(2) + "</span></div>";
+  if (roundOffEnabled) html += "<div class='preview-tot-row row-round'><span>🎯 Round-Off Adjustment</span><span>" + (rDiff >= 0 ? "+₹" : "-₹") + Math.abs(rDiff).toFixed(2) + "</span></div>";
+  html += "<div class='preview-grand-banner'><span class='pg-label'>💰 GRAND TOTAL</span><span class='pg-val'>₹" + grand.toFixed(2) + "</span></div>";
+  html += "</div>";
 
   document.getElementById("previewBody").innerHTML = html;
   document.getElementById("previewModal").style.display = "flex";
@@ -4079,6 +4485,7 @@ window.onload = function() {
     if (savedBg) applyCustomBgColor(savedBg, true);
     var mChk = document.getElementById("chkShowMarginBadge");
     if (mChk) mChk.checked = isMarginBadgeEnabled();
+    applyVoiceSearchUIState();
   } catch (e) {}
 
   updateOnlineStatus();
@@ -4345,8 +4752,12 @@ function submitInvoiceReturn() {
       btn.disabled = false;
       btn.textContent = "↩️ Process Return & Update Stock";
       updateLocalBillAfterReturn(payload);
+      var warnHtml = "";
+      if (res && Array.isArray(res.warnings) && res.warnings.length) {
+        warnHtml = "<div class='alert-box alert-warn' style='margin-top:6px;'>⚠️ Manual Check Needed:<br>" + res.warnings.join("<br>") + "</div>";
+      }
       document.getElementById("retInvStatus").innerHTML =
-        "<div class='alert-box alert-info'>✅ " + ((res && res.msg) ? res.msg : ("Return processed! ₹" + totalNetRefund.toFixed(2) + " adjusted & Master Stock updated.")) + "</div>";
+        "<div class='alert-box alert-info'>✅ " + ((res && res.msg) ? res.msg : ("Return processed! ₹" + totalNetRefund.toFixed(2) + " adjusted & Master Stock updated.")) + "</div>" + warnHtml;
       document.getElementById("retInvoiceCard").style.display = "none";
       document.getElementById("retInvInput").value = "";
       populateReturnInvoiceDropdown();
@@ -5367,7 +5778,9 @@ var CLOUD_SYNC_KEYS = [
   "mahajan_font_family",
   "mahajan_custom_bg_color",
   "mahajan_show_margin_badge",
-  "mahajan_stock_rate_history"
+  "mahajan_stock_rate_history",
+  "mahajan_voice_search_enabled",
+  "mahajan_voice_lang"
 ];
 
 var _cloudPushTimer = null;
@@ -5402,6 +5815,7 @@ function syncSettingsFromCloud() {
         try {
           var savedTheme = localStorage.getItem("mahajan_theme") || "default-light";
           applyTheme(savedTheme, true);
+          applyVoiceSearchUIState();
           renderFilteredStock();
           checkAuditReminder();
         } catch (e) {}
