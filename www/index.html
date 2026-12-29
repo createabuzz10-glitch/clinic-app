@@ -1387,7 +1387,7 @@ function renderStockCategoryChips() {
   if (!keys.length) { box.innerHTML = ""; return; }
   var h = "<button type='button' class='chip" + (currentStockCategory === "all" ? " active" : "") + "' onclick='setStockCategory(\"all\")'>All Categories</button>";
   keys.forEach(function(k) {
-    var safeK = k.replace(/'/g, "\'").replace(/"/g, "&quot;");
+    var safeK = k.replace(/'/g, "\\'").replace(/"/g, "&quot;");
     h += "<button type='button' class='chip" + (currentStockCategory === k ? " active" : "") + "' onclick='setStockCategory(\"" + safeK + "\")'>" + k + " (" + cats[k] + ")</button>";
   });
   box.innerHTML = h;
@@ -1647,7 +1647,7 @@ function updateMrOrderBar() {
     });
     var bh = "";
     Object.keys(groups).forEach(function(mrName) {
-      var safeMr = mrName.replace(/'/g, "\'").replace(/"/g, "&quot;");
+      var safeMr = mrName.replace(/'/g, "\\'").replace(/"/g, "&quot;");
       bh += "<button type='button' class='mini-btn' style='background:#059669;' onclick='sendMrOrderWhatsAppForMr(\"" + safeMr + "\")'>📲 " + mrName + " (" + groups[mrName].length + ")</button>";
     });
     area.innerHTML = bh;
@@ -2212,7 +2212,7 @@ function onPatientMobileInput() {
       var h = "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:7px;font-size: 0.79rem;'>";
       h += "<b>📋 Past Bills (" + matches.length + "):</b> ";
       matches.slice(0, 4).forEach(function(m) {
-        var rKey = String(m.recNo || "").replace(/'/g, "\'");
+        var rKey = String(m.recNo || "").replace(/'/g, "\\'");
         h += "<span style='display:inline-block;margin:2px 4px 2px 0;padding:3px 7px;background:var(--surface-soft);border-radius:6px;font-weight:700;'>" +
           (m.recNo || "-") + " • ₹" + parseFloat(m.grandTotal || 0).toFixed(0) +
           (m.payload && m.payload.items && m.payload.items.length ? " <button type='button' class='mini-btn' style='background:#7c3aed;padding:2px 6px;font-size:0.7rem;margin-left:3px;' onclick='repeatPatientPastMeds(\"" + rKey + "\")'>🔁 Repeat Meds</button>" : "") +
@@ -2579,7 +2579,7 @@ function confirmBillSubmit() {
     return;
   }
 
-  // 2. Live Server Duplicate Check BEFORE generatePatientReceiptPdf (stops double entry even after phone call / back press!)
+  // 2. Live Server Duplicate Check BEFORE generatePatientReceiptPdf
   var preCheckPromise = (!submittedPayload.isEdit)
     ? callApi("findPatientInvoice", recKey).catch(function() { return null; })
     : Promise.resolve(null);
@@ -2599,7 +2599,7 @@ function confirmBillSubmit() {
 
     // 3. Mark invoice as PENDING before firing actual bill creation
     setSubmittedInvoiceState(recKey, { status: "pending", ts: Date.now(), patientName: submittedPayload.patientName, grandTotal: submittedPayload.grandTotal });
-    btn.textContent = "⏳ Generating Bill & Updating Sales Sheet...";
+    btn.textContent = submittedPayload.isEdit ? "⏳ Updating Existing Bill..." : "⏳ Generating Bill & Updating Sales Sheet...";
     return callApi("generatePatientReceiptPdf", submittedPayload);
   })
   .then(function(res) {
@@ -2611,10 +2611,19 @@ function confirmBillSubmit() {
     clearDraftBill();
 
     var gtFinal = res.grandTotal || submittedPayload.grandTotal || 0;
-    var areaHtml = "<p style='color:#15803d;font-weight:bold;margin-bottom:8px;'>" + (res.msg || "Bill Saved!") + "</p>" +
-      "<div style='display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px;flex-wrap:wrap;'>" +
+    var safePt = (res.patientName || submittedPayload.patientName || "").replace(/'/g, "\\'");
+    var areaHtml = "";
+    if (res.duplicate) {
+      areaHtml += "<div class='alert-box alert-warn' style='margin-bottom:8px;'>🛡️ <b>डुप्लिकेट बिल रोका गया!</b> " + (res.msg || ("Invoice #" + recKey + " पहले से सेव है — स्टॉक दोबारा नहीं कटा।")) + "</div>";
+    } else {
+      areaHtml += "<p style='color:#15803d;font-weight:bold;margin-bottom:8px;'>" + (res.msg || "Bill Saved!") + "</p>";
+    }
+    if (res.mailSent === false) {
+      areaHtml += "<div class='alert-box alert-err' style='margin-bottom:8px;'>⚠️ PDF save ho gaya, lekin Email fail hua: " + (res.mailError || "Unknown Gmail error") + "</div>";
+    }
+    areaHtml += "<div style='display:flex;gap:6px;justify-content:center;align-items:center;margin-top:6px;flex-wrap:wrap;'>" +
       (res.pdfUrl ? "<a href='" + res.pdfUrl + "' target='_blank' style='padding:10px 14px;background:#2563eb;color:#fff;text-decoration:none;border-radius:8px;font-weight:bold;font-size: 0.86rem;display:inline-block;'>📥 View / Print PDF</a>" : "") +
-      "<button type='button' class='bsub btn-wa' onclick='sendWhatsAppNow(\"" + (res.mobile || submittedPayload.mobile || "") + "\", \"" + (res.pdfUrl || "") + "\", \"" + (res.fileId || "") + "\", \"" + (res.recNo || submittedPayload.recNo || "") + "\", \"" + (res.patientName || submittedPayload.patientName || "").replace(/'/g, "\\'") + "\", " + gtFinal + ")' style='margin:0;width:auto;padding:10px 14px;font-size: 0.86rem;'>📱 Send on WhatsApp</button>" +
+      "<button type='button' class='bsub btn-wa' onclick='sendWhatsAppNow(\"" + (res.mobile || submittedPayload.mobile || "") + "\", \"" + (res.pdfUrl || "") + "\", \"" + (res.fileId || "") + "\", \"" + (res.recNo || submittedPayload.recNo || "") + "\", \"" + safePt + "\", " + gtFinal + ")' style='margin:0;width:auto;padding:10px 14px;font-size: 0.86rem;'>📱 Send on WhatsApp</button>" +
       "</div>";
 
     document.getElementById("stArea").innerHTML = areaHtml;
@@ -2633,6 +2642,7 @@ function resetBillForm() {
   var t = getLocalTodayString();
   document.getElementById("pD").value = t;
   document.getElementById("inDate").value = t;
+  editingOriginalRecNo = null;
   document.getElementById("rNo").value = generateFreshInvoiceNumber();
   document.getElementById("pNm").value = "";
   document.getElementById("pMb").value = "";
@@ -2670,8 +2680,10 @@ function recordBillInLog(res, payload) {
     var list = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]");
     var grandText = (document.getElementById("lGrd").textContent || "0").replace("₹", "");
     var gt = res.grandTotal || parseFloat(grandText) || 0;
-    list.unshift({
-      recNo: res.recNo || (payload ? payload.recNo : "-"),
+    var recNoFinal = res.recNo || (payload ? payload.recNo : "-");
+    var matchKey = String((payload && payload.originalRecNo) || recNoFinal || "").trim().toUpperCase();
+    var entry = {
+      recNo: recNoFinal,
       date: (payload && payload.date) || getLocalTodayString(),
       patientName: res.patientName || (payload ? payload.patientName : "Patient"),
       mobile: res.mobile || (payload ? payload.mobile : ""),
@@ -2683,7 +2695,21 @@ function recordBillInLog(res, payload) {
       cancelled: false,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       payload: payload || null
-    });
+    };
+    var existingIdx = -1;
+    if (matchKey && matchKey !== "-") {
+      existingIdx = list.findIndex(function(b) {
+        return String(b.recNo || "").trim().toUpperCase() === matchKey;
+      });
+    }
+    if (existingIdx > -1) {
+      if (res.duplicate && list[existingIdx].pdfUrl && !entry.pdfUrl) {
+        entry.pdfUrl = list[existingIdx].pdfUrl;
+      }
+      list[existingIdx] = entry;
+    } else {
+      list.unshift(entry);
+    }
     if (list.length > 50) list = list.slice(0, 50);
     localStorage.setItem("mahajan_bills_log", JSON.stringify(list));
     renderBillsLog();
@@ -2712,17 +2738,21 @@ function renderBillsLog() {
   var weekAgoStr = weekAgoDt.getFullYear() + "-" + String(weekAgoDt.getMonth() + 1).padStart(2, "0") + "-" + String(weekAgoDt.getDate()).padStart(2, "0");
 
   var hq = (document.getElementById("histSearchInput") ? document.getElementById("histSearchInput").value : "").toLowerCase().trim();
-  var list = rawList.filter(function(b) {
-    var bd = String(b.date || todayStr).slice(0, 10);
+  var list = [];
+  for (var ri = 0; ri < rawList.length; ri++) {
+    var bItem = rawList[ri];
+    var bd = String(bItem.date || todayStr).slice(0, 10);
     var dateOk = true;
     if (currentHistoryFilter === "today") dateOk = (bd === todayStr);
     else if (currentHistoryFilter === "yesterday") dateOk = (bd === yestStr);
     else if (currentHistoryFilter === "week") dateOk = (bd >= weekAgoStr);
-    if (!dateOk) return false;
-    if (!hq) return true;
-    var blob = [b.patientName, b.mobile, b.recNo, b.payMode, b.date].join(" ").toLowerCase();
-    return blob.indexOf(hq) > -1;
-  });
+    if (!dateOk) continue;
+    if (hq) {
+      var blob = [bItem.patientName, bItem.mobile, bItem.recNo, bItem.payMode, bItem.date].join(" ").toLowerCase();
+      if (blob.indexOf(hq) === -1) continue;
+    }
+    list.push({ bill: bItem, origIdx: ri });
+  }
 
   if (!list.length) {
     box.innerHTML = "<p style='text-align:center;color:var(--text-muted);font-weight:600;'>Is filter mein koi bill nahi mila.</p>";
@@ -2731,7 +2761,8 @@ function renderBillsLog() {
   var h = "<div style='font-weight:bold;font-size: 0.93rem;color:var(--text-main);margin-bottom:6px;'>🕒 Bills History (" + list.length + ")</div>";
   var limit = Math.min(list.length, 50);
   for (var i = 0; i < limit; i++) {
-    var b = list[i];
+    var b = list[i].bill;
+    var origIdx = list[i].origIdx;
     var safeName = (b.patientName || "").replace(/'/g, "\\'");
     var isCanc = !!b.cancelled;
     h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-radius:8px;padding:8px;margin-bottom:6px;opacity:" + (isCanc ? "0.65" : "1") + ";'>";
@@ -2742,10 +2773,10 @@ function renderBillsLog() {
     h += "<span style='font-size: 0.79rem;color:var(--text-muted);'>⏰ " + (b.time || "") + " • " + (b.payMode || "Cash") + "</span>";
     h += "<div style='display:flex;gap:5px;flex-wrap:wrap;'>";
     if (b.payload) {
-      h += "<button type='button' class='mini-btn' style='background:#f59e0b;' onclick='loadBillFromLog(" + i + ")'>✏️ Edit</button>";
+      h += "<button type='button' class='mini-btn' style='background:#f59e0b;' onclick='loadBillFromLog(" + origIdx + ")'>✏️ Edit</button>";
     }
     if (!isCanc) {
-      h += "<button type='button' class='mini-btn' style='background:#dc2626;' onclick='cancelBillFromLog(" + i + ")'>🚫 Cancel</button>";
+      h += "<button type='button' class='mini-btn' style='background:#dc2626;' onclick='cancelBillFromLog(" + origIdx + ")'>🚫 Cancel</button>";
     }
     if (b.pdfUrl) {
       h += "<a href='" + b.pdfUrl + "' target='_blank' style='padding:4px 8px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size: 0.79rem;font-weight:bold;'>📥 PDF</a>";
@@ -2762,7 +2793,7 @@ function loadBillFromLog(index) {
   if (!bill || !bill.payload) { alert("Edit data available nahi hai."); return; }
   var p = bill.payload;
   editingOriginalRecNo = p.recNo || null;
-  document.getElementById("rNo").value = p.recNo || ("INV-" + Math.floor(1000 + Math.random() * 9000));
+  document.getElementById("rNo").value = p.recNo || generateFreshInvoiceNumber();
   document.getElementById("pD").value = p.date || getLocalTodayString();
   document.getElementById("pNm").value = p.patientName || "";
   document.getElementById("pMb").value = p.mobile || "";
@@ -2774,21 +2805,81 @@ function loadBillFromLog(index) {
   }
   if (p.paidTo) document.getElementById("paidToSel").value = p.paidTo;
   if (p.doctor) document.getElementById("docSel").value = p.doctor;
+
+  // Restore Discount %
+  var discVal = (p.discountPct !== undefined && p.discountPct !== null && p.discountPct !== "") ? parseFloat(p.discountPct) : 10;
+  var discSel = document.getElementById("discountPresetSel");
+  var discCust = document.getElementById("customDiscountPct");
+  if (discSel) {
+    var presetStr = String(discVal);
+    if (["0", "5", "10", "15"].indexOf(presetStr) > -1) {
+      discSel.value = presetStr;
+      if (discCust) discCust.value = "";
+    } else {
+      discSel.value = "custom";
+      if (discCust) discCust.value = String(discVal);
+    }
+    onDiscountPresetChange();
+  }
+
+  // Restore Consultation
+  var cAmt = parseFloat(p.consultAmount || 0) || 0;
+  var cSel = document.getElementById("consultSel");
+  var cCust = document.getElementById("consultCustomAmt");
+  if (cSel) {
+    if (cAmt === 0) { cSel.value = "0"; if (cCust) cCust.value = ""; }
+    else if (cAmt === 600) { cSel.value = "600"; if (cCust) cCust.value = ""; }
+    else { cSel.value = "custom"; if (cCust) cCust.value = String(cAmt); }
+  }
+
+  // Restore Procedure / Extra Charges
+  var eAmt = parseFloat(p.extraAmount || 0) || 0;
+  var eName = String(p.extraName || "").trim();
+  var eSel = document.getElementById("extraType");
+  var eNameInp = document.getElementById("extraCustomName");
+  var eAmtInp = document.getElementById("extraCustomAmt");
+  if (eSel) {
+    if (eAmt <= 0 || !eName) {
+      eSel.value = "none";
+      if (eNameInp) eNameInp.value = "";
+      if (eAmtInp) eAmtInp.value = "";
+    } else if (eName === "Foreign Body Removal") {
+      eSel.value = "fb_removal";
+      if (eAmtInp) eAmtInp.value = String(eAmt);
+    } else if (eName === "Ear Cleaning Charges") {
+      eSel.value = "ear_cleaning";
+      if (eAmtInp) eAmtInp.value = String(eAmt);
+    } else if (eName === "Laryngoscopy Charges") {
+      eSel.value = "laryngoscopy";
+      if (eAmtInp) eAmtInp.value = String(eAmt);
+    } else {
+      eSel.value = "custom";
+      if (eNameInp) eNameInp.value = eName;
+      if (eAmtInp) eAmtInp.value = String(eAmt);
+    }
+  }
+
   roundOffEnabled = !!p.roundOff;
 
   document.getElementById("mList").innerHTML = "";
   rCount = 0;
-  (p.items || []).forEach(function(it) {
-    aRow();
-    var row = document.getElementById("r_" + rCount);
-    if (row) {
-      row.querySelector(".sm-input").value = it.name || "";
-      onM(rCount, it.batch || "");
-      row.querySelector(".sstrip").value = String(it.strips !== undefined ? it.strips : (it.unit === "Strip" ? (it.rawQty || 1) : 0));
-      row.querySelector(".stab").value = String(it.extraTabs !== undefined ? it.extraTabs : (it.unit === "Tablet" ? (it.rawQty || 1) : 0));
-      cRow(rCount);
-    }
-  });
+  window.suppressAutoAddRow = true;
+  try {
+    (p.items || []).forEach(function(it) {
+      aRow();
+      var row = document.getElementById("r_" + rCount);
+      if (row) {
+        row.querySelector(".sm-input").value = it.name || "";
+        onM(rCount, it.batch || "");
+        row.querySelector(".sstrip").value = String(it.strips !== undefined ? it.strips : (it.unit === "Strip" ? (it.rawQty || 1) : 0));
+        row.querySelector(".stab").value = String(it.extraTabs !== undefined ? it.extraTabs : (it.unit === "Tablet" ? (it.rawQty || 1) : 0));
+        cRow(rCount);
+      }
+    });
+  } finally {
+    window.suppressAutoAddRow = false;
+  }
+  if (!rCount) aRow();
   cTot();
   swTab("b");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3785,8 +3876,8 @@ function doUpdateBill() {
     btn.disabled = false; btn.textContent = "💾 Update Bill";
     var waBtnHtml = "";
     if (billStatus === "Paid" && mrPart) {
-      var safeMrWa = mrPart.replace(/'/g, "\'").replace(/"/g, "&quot;");
-      var safeUtrWa = (finalTxn || rawUtr || "").replace(/'/g, "\'").replace(/"/g, "&quot;");
+      var safeMrWa = mrPart.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+      var safeUtrWa = (finalTxn || rawUtr || "").replace(/'/g, "\\'").replace(/"/g, "&quot;");
       waBtnHtml = "<div style='margin-top:6px;'><button type='button' class='mini-btn' style='background:#16a34a;padding:7px 12px;' onclick='sendMrPaymentWhatsApp(\"" + safeMrWa + "\", \"" + billNoVal + "\", \"" + safeUtrWa + "\")'>📲 Send Payment Info to MR (WA)</button></div>";
     }
     document.getElementById("stInMsg").innerHTML = "<span style='color:#15803d;'>" + (msg || ("✓ " + selectedRows.length + " row(s) updated!")) + "</span>" + waBtnHtml;
@@ -3839,7 +3930,7 @@ function renderFilteredDuesList() {
     var item = entry.item;
     var i = entry.origIdx;
     var daysColor = item.daysUnpaid > 30 ? "#dc2626" : (item.daysUnpaid > 15 ? "#d97706" : "#2563eb");
-    var safeItemMr = (item.mrCompany || "Unknown MR").replace(/'/g, "\'").replace(/"/g, "&quot;");
+    var safeItemMr = (item.mrCompany || "Unknown MR").replace(/'/g, "\\'").replace(/"/g, "&quot;");
     h += "<div style='background:var(--surface-box);border:1px solid var(--border-color);border-left:5px solid " + daysColor + ";border-radius:10px;padding:8px 10px;margin-bottom:6px;'>";
     h += "<div style='display:flex;justify-content:space-between;align-items:center;font-weight:bold;font-size: 0.93rem;gap:6px;'>";
     h += "<label style='display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;flex:1;'><input type='checkbox' class='due-bill-chk' data-idx='" + i + "' data-mr='" + safeItemMr + "' style='width:16px;height:16px;margin:0;' onchange='updateSelectedDuesTotal()'><span>📄 " + item.billNo + " - " + item.medName + "</span></label>";
@@ -3881,7 +3972,7 @@ function loadUnpaidDues() {
         var mh = "<div style='background:var(--surface-box);border:1.5px solid var(--border-color);border-radius:10px;padding:8px;font-size: 0.79rem;'>";
         mh += "<div style='font-weight:800;margin-bottom:4px;color:var(--primary);'>🏢 MR-Wise Pending Summary (Tick MRs to Calculate Total Payment)</div>";
         Object.keys(mrTotals).forEach(function(mrKey) {
-          var safeMrK = mrKey.replace(/'/g, "\'").replace(/"/g, "&quot;");
+          var safeMrK = mrKey.replace(/'/g, "\\'").replace(/"/g, "&quot;");
           mh += "<label style='display:flex;justify-content:space-between;align-items:center;padding:4px 0;margin:0;font-weight:700;cursor:pointer;border-bottom:1px dashed var(--border-color);'>";
           mh += "<span style='display:flex;align-items:center;gap:6px;'><input type='checkbox' class='mr-due-chk' data-mr='" + safeMrK + "' style='width:16px;height:16px;margin:0;' onchange='toggleMrDuesGroup(this.getAttribute(\"data-mr\"), this.checked)'> " + mrKey + "</span>";
           mh += "<span style='color:#dc2626;'>₹" + mrTotals[mrKey].toFixed(2) + "</span></label>";
@@ -4468,6 +4559,7 @@ function duplicateLastBill() {
   var last = list.find(function(b) { return !b.cancelled && b.payload; });
   if (!last) { alert("Koi purana bill nahi mila duplicate karne ke liye."); return; }
   var p = last.payload;
+  editingOriginalRecNo = null;
   document.getElementById("rNo").value = generateFreshInvoiceNumber();
   document.getElementById("pD").value = getLocalTodayString();
   document.getElementById("pNm").value = "";
@@ -4624,7 +4716,7 @@ function renderMrContactsList() {
   if (!keys.length) { area.innerHTML = "<p style='font-size:0.8rem;color:var(--text-muted);text-align:center;'>No MR contacts saved yet.</p>"; return; }
   var h = "";
   keys.forEach(function(k) {
-    var safeK = k.replace(/'/g, "\'").replace(/"/g, "&quot;");
+    var safeK = k.replace(/'/g, "\\'").replace(/"/g, "&quot;");
     h += "<div style='display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed var(--border-color);font-size:0.82rem;'>";
     h += "<span><b>" + k + "</b> — " + map[k] + "</span>";
     h += "<button type='button' class='mini-btn' style='background:#dc2626;' onclick='deleteMrContact(\"" + safeK + "\")'>✖</button></div>";
