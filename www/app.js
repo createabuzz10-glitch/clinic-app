@@ -3888,7 +3888,7 @@ function populateMrContactsDropdown() {
   var h = "<option value=''>-- Select MR (" + names.length + " pending) --</option>";
   names.forEach(function(n) {
     var safe = n.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    h += "<option value="" + safe + "">" + safe + "</option>";
+    h += "<option value=\"" + safe + "\">" + safe + "</option>";
   });
   h += "<option value='__manual__'>✍️ Other / Type Manually</option>";
   sel.innerHTML = h;
