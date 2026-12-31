@@ -95,6 +95,7 @@ function pullRefreshCurrentTab() {
     loadStock();
     renderBillsLog();
     renderTodayCounters();
+    syncRecentBillsFromSheet();
   }
 }
 
@@ -1987,6 +1988,7 @@ function recordBillInLog(res, payload) {
     localStorage.setItem("mahajan_bills_log", JSON.stringify(list));
     renderBillsLog();
     renderTodayCounters();
+    pushSettingsToCloud();
   } catch (e) {}
 }
 
@@ -2168,6 +2170,7 @@ function cancelBillFromLog(index) {
   localStorage.setItem("mahajan_bills_log", JSON.stringify(list));
   renderBillsLog();
   renderTodayCounters();
+  pushSettingsToCloud();
 
   // Attempt stock restoration via backend or local adjustment
   var restoreItems = (bill.payload && bill.payload.items) ? bill.payload.items.map(function(it) {
@@ -2235,7 +2238,7 @@ function swTab(t) {
   var hideTop = (t === "b");
   if (hdr) hdr.style.display = hideTop ? "none" : "block";
   if (cnt) cnt.style.display = hideTop ? "none" : "grid";
-  if (t === "h") renderBillsLog();
+  if (t === "h") { renderBillsLog(); syncRecentBillsFromSheet(); }
   if (t === "r") populateReturnInvoiceDropdown();
   if (t === "i") {
     var pDues = document.getElementById("panelDues");
@@ -2488,10 +2491,15 @@ function buildMergedTransactionNo(newUtr, mrName, basePattern, medName) {
 
 function updateNewStockTxnPreview() {
   var utr = (document.getElementById("inTxnNo") ? document.getElementById("inTxnNo").value : "").trim();
+  var isManual = !!(document.getElementById("inTxnManualChk") && document.getElementById("inTxnManualChk").checked);
   var firstMed = (document.querySelector("#multiStockRows .si-med") ? document.querySelector("#multiStockRows .si-med").value : "").trim();
   var firstMr = (document.querySelector("#multiStockRows .si-mr") ? document.querySelector("#multiStockRows .si-mr").value : "").trim();
   var prevEl = document.getElementById("inTxnPreview");
   if (!prevEl) return;
+  if (isManual) {
+    prevEl.textContent = utr ? ("Manual (As-Is, Col K): " + utr) : "Manual Mode ON: पूरा Transaction No. / Distributor खुद लिखें (Auto-Merge बंद है)";
+    return;
+  }
   if (!utr) {
     var base = getLatestPaidTxnPatternForMed(firstMed, firstMr);
     if (base) {
@@ -2753,7 +2761,8 @@ function doStockIn() {
     }
     var mrp = r.querySelector(".si-mrp").value.trim();
     var amt = parseFloat(r.querySelector(".si-amt").value || 0) || 0;
-    var txnFinal = (billStatus === "Paid") ? buildMergedTransactionNo(rawUtr, mrCompany, "", med) : "";
+    var isManualInTxn = !!(document.getElementById("inTxnManualChk") && document.getElementById("inTxnManualChk").checked);
+    var txnFinal = (billStatus === "Paid") ? (isManualInTxn ? rawUtr.trim() : buildMergedTransactionNo(rawUtr, mrCompany, "", med)) : "";
 
     entries.push({
       date: dVal,
@@ -2805,7 +2814,7 @@ function doStockIn() {
         expiry: en.expiry || (histMeta[en.medName] && histMeta[en.medName].expiry) || "",
         mrp: en.mrp || (histMeta[en.medName] && histMeta[en.medName].mrp) || ""
       };
-      if (billStatus === "Paid" && en.txnNo) {
+      if (billStatus === "Paid" && en.txnNo && !(document.getElementById("inTxnManualChk") && document.getElementById("inTxnManualChk").checked)) {
         saveLatestPaidTxnPattern(en.companyAndMr, en.txnNo, en.medName);
       }
     });
@@ -2823,6 +2832,7 @@ function doStockIn() {
       onNewStockBillStatusChange();
       if (document.getElementById("inPayDate")) document.getElementById("inPayDate").value = "";
       if (document.getElementById("inTxnNo")) document.getElementById("inTxnNo").value = "";
+      if (document.getElementById("inTxnManualChk")) document.getElementById("inTxnManualChk").checked = false;
       if (document.getElementById("inTxnPreview")) document.getElementById("inTxnPreview").textContent = "";
       document.getElementById("prevRateAlertBox").innerHTML = "";
       document.getElementById("multiStockRows").innerHTML = "";
@@ -2942,6 +2952,7 @@ function getPrimarySelectedBillMedName() {
 function updateMergedTxnPreview() {
   var billSt = document.getElementById("updBillStatus").value;
   var utr = (document.getElementById("updTxnNo").value || "").trim();
+  var isManual = !!(document.getElementById("updTxnManualChk") && document.getElementById("updTxnManualChk").checked);
   var basePat = document.getElementById("updBaseTxnPattern").value || "";
   var mrText = document.getElementById("updSub").textContent || "";
   var mrPart = mrText.split("|")[0].replace("🏢", "").trim();
@@ -2951,6 +2962,10 @@ function updateMergedTxnPreview() {
 
   if (billSt !== "Paid") {
     prevEl.textContent = "Bill Status is Unpaid → Col J & Col K will remain blank.";
+    return;
+  }
+  if (isManual) {
+    prevEl.textContent = utr ? ("Manual (As-Is, Col K): " + utr) : "Manual Mode ON: पूरा Transaction No. / नया Distributor खुद लिखें (Auto-Merge बंद है)";
     return;
   }
   if (utr) {
@@ -3069,6 +3084,7 @@ function searchBill(billNoArg) {
       }
       document.getElementById("updBaseTxnPattern").value = pat;
       document.getElementById("updTxnNo").value = "";
+      if (document.getElementById("updTxnManualChk")) document.getElementById("updTxnManualChk").checked = false;
       onUpdStockStatusChange();
       updateMergedTxnPreview();
       document.getElementById("updCard").style.display = "block";
@@ -3120,10 +3136,11 @@ function doUpdateBill() {
   }
   var primaryMed = selectedMedNames[0] || getPrimarySelectedBillMedName();
 
+  var isManualUpdTxn = !!(document.getElementById("updTxnManualChk") && document.getElementById("updTxnManualChk").checked);
   var finalTxn = "";
   if (billStatus === "Paid") {
-    finalTxn = rawUtr ? buildMergedTransactionNo(rawUtr, mrPart, basePat, primaryMed) : "";
-    if (finalTxn) saveLatestPaidTxnPattern(mrPart, finalTxn, selectedMedNames);
+    finalTxn = rawUtr ? (isManualUpdTxn ? rawUtr.trim() : buildMergedTransactionNo(rawUtr, mrPart, basePat, primaryMed)) : "";
+    if (finalTxn && !isManualUpdTxn) saveLatestPaidTxnPattern(mrPart, finalTxn, selectedMedNames);
   }
 
   var stockOutDate = "";
@@ -3384,6 +3401,7 @@ window.onload = function() {
   renderOfflineQueueBanner();
   checkAuditReminder();
   syncSettingsFromCloud();
+  syncRecentBillsFromSheet();
   loadStockOutTickerAlerts();
   reconcilePendingInvoiceOnResume();
 };
@@ -3685,6 +3703,7 @@ function updateLocalBillAfterReturn(retPayload) {
     localStorage.setItem("mahajan_bills_log", JSON.stringify(logs));
     renderBillsLog();
     renderTodayCounters();
+    pushSettingsToCloud();
   } catch (e) {}
 }
 
@@ -4132,6 +4151,7 @@ function openBulkPaidModal() {
   document.getElementById("bulkPaidSummary").textContent = picked.length + " Bill(s) selected • Total: ₹" + sum.toFixed(2);
   document.getElementById("bpPayDate").value = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
   document.getElementById("bpTxnNo").value = "";
+  if (document.getElementById("bpTxnManualChk")) document.getElementById("bpTxnManualChk").checked = false;
   document.getElementById("bulkPaidModal").style.display = "flex";
 }
 
@@ -4148,7 +4168,8 @@ function confirmBulkMarkPaid() {
   btn.disabled = true; btn.textContent = "⏳ Updating " + picked.length + " bills...";
 
   Promise.all(picked.map(function(item) {
-    var merged = rawUtr ? buildMergedTransactionNo(rawUtr, item.mrCompany || "", "", item.medName || "") : "";
+    var isManualBp = !!(document.getElementById("bpTxnManualChk") && document.getElementById("bpTxnManualChk").checked);
+    var merged = rawUtr ? (isManualBp ? rawUtr.trim() : buildMergedTransactionNo(rawUtr, item.mrCompany || "", "", item.medName || "")) : "";
     return callApi("updateStockInBill", {
       rowNumber: item.rowNumber,
       billStatus: "Paid",
@@ -4722,7 +4743,8 @@ var CLOUD_SYNC_KEYS = [
   "mahajan_show_margin_badge",
   "mahajan_stock_rate_history",
   "mahajan_voice_search_enabled",
-  "mahajan_voice_lang"
+  "mahajan_voice_lang",
+  "mahajan_bills_log"
 ];
 
 var _cloudPushTimer = null;
@@ -4744,11 +4766,13 @@ function syncSettingsFromCloud() {
   callApi("fetchAppSettings", null)
     .then(function(data) {
       if (!data || typeof data !== "object") return;
+      var src = (data.settings && typeof data.settings === "object") ? data.settings : data;
       var updated = false;
       CLOUD_SYNC_KEYS.forEach(function(k) {
-        if (data[k] !== undefined && data[k] !== null && data[k] !== "") {
-          if (localStorage.getItem(k) !== String(data[k])) {
-            localStorage.setItem(k, String(data[k]));
+        if (src[k] !== undefined && src[k] !== null && src[k] !== "") {
+          var valStr = (typeof src[k] === "string") ? src[k] : JSON.stringify(src[k]);
+          if (localStorage.getItem(k) !== valStr) {
+            localStorage.setItem(k, valStr);
             updated = true;
           }
         }
@@ -4759,9 +4783,55 @@ function syncSettingsFromCloud() {
           applyTheme(savedTheme, true);
           applyVoiceSearchUIState();
           renderFilteredStock();
+          renderBillsLog();
+          renderTodayCounters();
           checkAuditReminder();
         } catch (e) {}
       }
+    })
+    .catch(function() {});
+}
+
+function syncRecentBillsFromSheet() {
+  if (!navigator.onLine) return;
+  callApi("fetchRecentBills", null)
+    .then(function(list) {
+      if (!Array.isArray(list) || !list.length) return;
+      var local = [];
+      try { local = JSON.parse(localStorage.getItem("mahajan_bills_log") || "[]"); } catch (e) { local = []; }
+      var byRec = {};
+      local.forEach(function(b) {
+        var k = String((b && b.recNo) || "").trim().toUpperCase();
+        if (k) byRec[k] = b;
+      });
+      var merged = [];
+      var seen = {};
+      // Prefer sheet bills (newest first), preserving local fields if missing in sheet
+      list.forEach(function(sb) {
+        if (!sb || !sb.recNo) return;
+        var k = String(sb.recNo).trim().toUpperCase();
+        if (seen[k]) return;
+        seen[k] = true;
+        var lb = byRec[k];
+        if (lb && lb.payload && (!sb.payload || !Array.isArray(sb.payload.items) || !sb.payload.items.length)) {
+          sb.payload = lb.payload;
+        }
+        if (lb && lb.pdfUrl && !sb.pdfUrl) sb.pdfUrl = lb.pdfUrl;
+        merged.push(sb);
+      });
+      // Keep any local-only bills not yet in sheet
+      local.forEach(function(lb) {
+        if (!lb || !lb.recNo) return;
+        var k = String(lb.recNo).trim().toUpperCase();
+        if (!seen[k]) {
+          seen[k] = true;
+          merged.push(lb);
+        }
+      });
+      if (merged.length > 50) merged = merged.slice(0, 50);
+      localStorage.setItem("mahajan_bills_log", JSON.stringify(merged));
+      renderBillsLog();
+      renderTodayCounters();
     })
     .catch(function() {});
 }
