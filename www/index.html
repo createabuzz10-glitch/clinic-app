@@ -2074,17 +2074,174 @@ function applySpokenResultToInput(inputId, spoken) {
   showVoiceToast("✅ सुना गया: " + spoken, "#22c55e", 2200);
 }
 
-function fallbackToKeyboardVoice(inputId) {
-  var inp = document.getElementById(inputId);
-  if (inp) {
-    try { inp.focus(); } catch (e) {}
+var _aiVoiceRecorder = null;
+var _aiVoiceStream = null;
+var _aiVoiceChunks = [];
+var _aiVoiceTimer = null;
+var _aiVoiceInputId = null;
+var _aiVoiceBtn = null;
+
+function stopAiVoiceRecording() {
+  clearTimeout(_aiVoiceTimer);
+  _aiVoiceTimer = null;
+  if (_aiVoiceRecorder && _aiVoiceRecorder.state === "recording") {
+    try { _aiVoiceRecorder.stop(); } catch (e) {}
   }
-  showVoiceToast("🎤 Keyboard ke upar-right Mic (🎙️) par tap karke bolein!", "#f59e0b", 3800);
+}
+
+function cleanupAiVoiceStream() {
+  clearTimeout(_aiVoiceTimer);
+  _aiVoiceTimer = null;
+  if (_aiVoiceStream) {
+    try { _aiVoiceStream.getTracks().forEach(function(t) { t.stop(); }); } catch (e) {}
+    _aiVoiceStream = null;
+  }
+  _aiVoiceRecorder = null;
+  document.querySelectorAll(".voice-mic-btn.voice-active").forEach(function(b) { b.classList.remove("voice-active"); });
+}
+
+async function transcribeAudioWithGemini(audioBlob, inputId) {
+  var apiKey = getSavedAiApiKey();
+  if (!apiKey) {
+    showVoiceToast("🔑 Pehle Gemini API Key save karein (Settings → Gemini AI Key)", "#f59e0b", 3500);
+    openAiKeyModal();
+    return;
+  }
+
+  showVoiceToast("🤖 AI sun kar likh raha hai...", "#3b82f6", 0);
+
+  var base64Audio = await new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onloadend = function() {
+      var res = String(reader.result || "");
+      var idx = res.indexOf(",");
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = function() { reject(new Error("Audio read failed")); };
+    reader.readAsDataURL(audioBlob);
+  });
+
+  var mimeType = (audioBlob && audioBlob.type) ? audioBlob.type.split(";")[0] : "audio/webm";
+  var lang = getVoiceSearchLang();
+  var isMedField = (inputId === "tSrch" || inputId === "srchMedBillQuery" || inputId === "auditSearchInput" || inputId.indexOf("medInp_") === 0);
+  var medHint = "";
+  if (isMedField && Array.isArray(mData) && mData.length) {
+    var sampleMeds = mData.slice(0, 80).map(function(x) { return x.name; }).filter(Boolean).join(", ");
+    medHint = " If the speaker says a medicine name, match it closely to this clinic list if possible: [" + sampleMeds + "].";
+  }
+
+  var promptText = "Transcribe the exact spoken words from this short voice recording for an Indian ENT clinic app. " +
+    (lang === "hi-IN" ? "Language preference: Hindi/Hinglish." : "Language preference: Indian English.") +
+    medHint +
+    " Return ONLY the clean transcribed text (no quotes, no markdown, no extra commentary). If nothing clear was spoken, return an empty string.";
+
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + encodeURIComponent(apiKey);
+  var resp = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{
+        parts: [
+          { text: promptText },
+          { inline_data: { mime_type: mimeType, data: base64Audio } }
+        ]
+      }],
+      generationConfig: { temperature: 0.1 }
+    })
+  });
+  var data = await resp.json();
+  if (!resp.ok || data.error) {
+    var errMsg = (data && data.error && data.error.message) ? data.error.message : ("HTTP " + resp.status);
+    throw new Error(errMsg);
+  }
+  var rawText = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || "";
+  var spoken = String(rawText).replace(/^[`"'\s]+|[`"'\s.,!?।]+$/g, "").trim();
+  if (spoken) {
+    applySpokenResultToInput(inputId, spoken);
+  } else {
+    showVoiceToast("🎤 Koi clear aawaz nahi sunai di — phir se try karein.", "#f59e0b", 2800);
+  }
+}
+
+async function startAiMicVoiceSearch(inputId, triggerBtn) {
+  if (_aiVoiceRecorder && _aiVoiceRecorder.state === "recording") {
+    stopAiVoiceRecording();
+    return;
+  }
+
+  var apiKey = getSavedAiApiKey();
+  if (!apiKey) {
+    showVoiceToast("🔑 In-App AI Mic ke liye apni Gemini API Key save karein", "#f59e0b", 3500);
+    openAiKeyModal();
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+    showVoiceToast("⚠️ Is device mein audio recorder support nahi hai.", "#ef4444", 3500);
+    return;
+  }
+
+  try {
+    _aiVoiceStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    showVoiceToast("🎤 Mic access error: " + (err && err.message ? err.message : "Permission check karein"), "#ef4444", 3500);
+    return;
+  }
+
+  _aiVoiceChunks = [];
+  _aiVoiceInputId = inputId;
+  _aiVoiceBtn = triggerBtn;
+
+  var options = {};
+  if (MediaRecorder.isTypeSupported) {
+    if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) options.mimeType = "audio/webm;codecs=opus";
+    else if (MediaRecorder.isTypeSupported("audio/webm")) options.mimeType = "audio/webm";
+    else if (MediaRecorder.isTypeSupported("audio/mp4")) options.mimeType = "audio/mp4";
+  }
+
+  try {
+    _aiVoiceRecorder = new MediaRecorder(_aiVoiceStream, options);
+  } catch (e) {
+    _aiVoiceRecorder = new MediaRecorder(_aiVoiceStream);
+  }
+
+  _aiVoiceRecorder.ondataavailable = function(ev) {
+    if (ev.data && ev.data.size > 0) _aiVoiceChunks.push(ev.data);
+  };
+
+  _aiVoiceRecorder.onstop = function() {
+    var targetId = _aiVoiceInputId;
+    var blobType = (_aiVoiceRecorder && _aiVoiceRecorder.mimeType) || "audio/webm";
+    var blob = new Blob(_aiVoiceChunks, { type: blobType });
+    _aiVoiceChunks = [];
+    cleanupAiVoiceStream();
+    if (!blob || blob.size < 400) {
+      showVoiceToast("🎤 Recording bahut chhoti thi — 1-2 sec bolkar rukhein.", "#f59e0b", 2600);
+      return;
+    }
+    transcribeAudioWithGemini(blob, targetId).catch(function(err) {
+      showVoiceToast("❌ AI Voice Error: " + (err && err.message ? err.message : "Try again"), "#ef4444", 3800);
+    });
+  };
+
+  if (triggerBtn) triggerBtn.classList.add("voice-active");
+  showVoiceToast("🎤 Bolna shuru karein... (Done hone par Mic dubara dabayein)", "#22c55e", 0);
+
+  _aiVoiceRecorder.start();
+  // Auto-stop after 8 seconds so it never hangs
+  _aiVoiceTimer = setTimeout(function() {
+    stopAiVoiceRecording();
+  }, 8000);
 }
 
 function startVoiceSearch(inputId, triggerBtn) {
   if (!isVoiceSearchEnabled()) {
     alert("Voice Search abhi Settings mein OFF hai. Menu → Settings se ON karein.");
+    return;
+  }
+
+  // If AI Mic is already recording, tapping mic stops it and transcribes immediately
+  if (_aiVoiceRecorder && _aiVoiceRecorder.state === "recording") {
+    stopAiVoiceRecording();
     return;
   }
 
@@ -2111,66 +2268,13 @@ function startVoiceSearch(inputId, triggerBtn) {
       })
       .catch(function() {
         if (triggerBtn) triggerBtn.classList.remove("voice-active");
-        fallbackToKeyboardVoice(inputId);
+        startAiMicVoiceSearch(inputId, triggerBtn);
       });
     return;
   }
 
-  // 2. Browser Web Speech API (works in Chrome/Opera; Android WebView APK may block it)
-  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    fallbackToKeyboardVoice(inputId);
-    return;
-  }
-  if (_activeVoiceRec) {
-    try { _activeVoiceRec.stop(); } catch (e) {}
-    _activeVoiceRec = null;
-    document.querySelectorAll(".voice-mic-btn.voice-active").forEach(function(b) { b.classList.remove("voice-active"); });
-    hideVoiceToast();
-    return;
-  }
-
-  var rec = new SpeechRecognition();
-  _activeVoiceRec = rec;
-  rec.lang = getVoiceSearchLang();
-  rec.interimResults = false;
-  rec.maxAlternatives = 1;
-
-  if (triggerBtn) triggerBtn.classList.add("voice-active");
-  showVoiceToast(rec.lang === "hi-IN" ? "🎤 बोलिए... सुन रहे हैं (हिंदी)" : "🎤 बोलिए... Listening (Medicine / Name)", "#22c55e", 0);
-
-  rec.onresult = function(event) {
-    var raw = (event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript) || "";
-    var spoken = raw.replace(/[.,!?।]+$/g, "").trim();
-    if (spoken) applySpokenResultToInput(inputId, spoken);
-  };
-  rec.onerror = function(e) {
-    var code = (e && e.error) || "";
-    if (code === "not-allowed" || code === "service-not-allowed") {
-      // Android WebView blocks webkitSpeechRecognition even when Mic permission is ON -> focus input for Gboard Mic
-      fallbackToKeyboardVoice(inputId);
-      return;
-    }
-    var msg = "Voice error: " + (code || "try again");
-    if (code === "no-speech") {
-      msg = "🎤 Koi aawaz nahi sunai di — phir se try karein.";
-    } else if (code === "network") {
-      msg = "📡 Voice Search ke liye internet zaroori hai.";
-    }
-    showVoiceToast(msg, "#ef4444", 3500);
-  };
-  rec.onend = function() {
-    _activeVoiceRec = null;
-    if (triggerBtn) triggerBtn.classList.remove("voice-active");
-    document.querySelectorAll(".voice-mic-btn.voice-active").forEach(function(b) { b.classList.remove("voice-active"); });
-  };
-  try {
-    rec.start();
-  } catch (err) {
-    _activeVoiceRec = null;
-    if (triggerBtn) triggerBtn.classList.remove("voice-active");
-    fallbackToKeyboardVoice(inputId);
-  }
+  // 2. Use In-App AI Mic directly (works 100% inside Android WebView APK with Mic permission!)
+  startAiMicVoiceSearch(inputId, triggerBtn);
 }
 
 // ==========================================
