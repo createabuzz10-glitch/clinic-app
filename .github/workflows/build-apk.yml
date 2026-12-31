@@ -25,12 +25,13 @@ jobs:
       - name: Install dependencies & Add Android
         run: |
           npm install
+          npm install @capacitor-community/speech-recognition
           npx cap add android
           npx cap sync android
 
       - name: Add Camera & Mic Permissions
         run: |
-          sed -i '/android.permission.INTERNET/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />' android/app/src/main/AndroidManifest.xml
+          sed -i '/android.permission.INTERNET/a \    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />' android/app/src/main/AndroidManifest.xml
 
       - name: Generate App Icon
         run: |
