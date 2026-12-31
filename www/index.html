@@ -1189,7 +1189,13 @@
         <button type="button" class="mini-btn" style="background:#64748b;" onclick="closeMrContactsModal()">✖</button>
       </div>
       <div class="g2">
-        <div><label style="margin-top:0;">MR / Company Name:</label><input type="text" id="mcNameInput" placeholder="e.g. Deepak (HNC)"></div>
+        <div>
+          <label style="margin-top:0;">MR / Company Name:</label>
+          <select id="mcNameSelect" onchange="onMrContactSelectChange()">
+            <option value="">-- Select MR --</option>
+          </select>
+          <input type="text" id="mcNameInput" placeholder="e.g. Deepak (HNC)" style="display:none;margin-top:6px;">
+        </div>
         <div><label style="margin-top:0;">10-Digit Mobile:</label><input type="tel" id="mcPhoneInput" placeholder="98XXXXXXXX"></div>
       </div>
       <button type="button" class="bsub btn-grn" style="padding:9px;font-size:0.9rem;" onclick="saveMrContact()">💾 Save Contact</button>
@@ -2051,14 +2057,69 @@ function hideVoiceToast() {
   if (t) t.style.display = "none";
 }
 
+function applySpokenResultToInput(inputId, spoken) {
+  var inp = document.getElementById(inputId);
+  if (!inp || !spoken) return;
+  inp.value = spoken;
+  if (inputId === "tSrch") fStock();
+  else if (inputId === "histSearchInput") renderBillsLog();
+  else if (inputId === "duesSearchInput") renderFilteredDuesList();
+  else if (inputId === "auditSearchInput") renderAuditList();
+  else if (inputId === "pNm") { autoCapitalizePatientName(); saveDraftBill(); }
+  else if (inputId === "srchMedBillQuery") { doSearchBillsByMed(); }
+  else if (inputId.indexOf("medInp_") === 0) {
+    var rId = parseInt(inputId.replace("medInp_", ""), 10);
+    if (!isNaN(rId)) { onM(rId); saveDraftBill(); }
+  }
+  showVoiceToast("✅ सुना गया: " + spoken, "#22c55e", 2200);
+}
+
+function fallbackToKeyboardVoice(inputId) {
+  var inp = document.getElementById(inputId);
+  if (inp) {
+    try { inp.focus(); } catch (e) {}
+  }
+  showVoiceToast("🎤 Keyboard ke upar-right Mic (🎙️) par tap karke bolein!", "#f59e0b", 3800);
+}
+
 function startVoiceSearch(inputId, triggerBtn) {
   if (!isVoiceSearchEnabled()) {
     alert("Voice Search abhi Settings mein OFF hai. Menu → Settings se ON karein.");
     return;
   }
+
+  // 1. Prefer native Capacitor SpeechRecognition plugin if installed in APK
+  var capSpeech = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition;
+  if (capSpeech && typeof capSpeech.start === "function") {
+    var lang = getVoiceSearchLang();
+    if (triggerBtn) triggerBtn.classList.add("voice-active");
+    showVoiceToast(lang === "hi-IN" ? "🎤 बोलिए... सुन रहे हैं (हिंदी)" : "🎤 बोलिए... Listening (Medicine / Name)", "#22c55e", 0);
+    Promise.resolve()
+      .then(function() {
+        return typeof capSpeech.requestPermissions === "function" ? capSpeech.requestPermissions() : null;
+      })
+      .then(function() {
+        return capSpeech.start({ language: lang, maxResults: 1, partialResults: false, popup: true });
+      })
+      .then(function(res) {
+        if (triggerBtn) triggerBtn.classList.remove("voice-active");
+        var matches = (res && (res.matches || res.value)) || [];
+        var raw = Array.isArray(matches) ? (matches[0] || "") : String(matches || "");
+        var spoken = String(raw).replace(/[.,!?।]+$/g, "").trim();
+        if (spoken) applySpokenResultToInput(inputId, spoken);
+        else hideVoiceToast();
+      })
+      .catch(function() {
+        if (triggerBtn) triggerBtn.classList.remove("voice-active");
+        fallbackToKeyboardVoice(inputId);
+      });
+    return;
+  }
+
+  // 2. Browser Web Speech API (works in Chrome/Opera; Android WebView APK may block it)
   var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    alert("Is browser/WebView mein Voice Search support nahi hai. Chrome/Opera ka latest version use karein ya keyboard mic (🎤) dabayein.");
+    fallbackToKeyboardVoice(inputId);
     return;
   }
   if (_activeVoiceRec) {
@@ -2081,28 +2142,17 @@ function startVoiceSearch(inputId, triggerBtn) {
   rec.onresult = function(event) {
     var raw = (event.results && event.results[0] && event.results[0][0] && event.results[0][0].transcript) || "";
     var spoken = raw.replace(/[.,!?।]+$/g, "").trim();
-    var inp = document.getElementById(inputId);
-    if (inp && spoken) {
-      inp.value = spoken;
-      if (inputId === "tSrch") fStock();
-      else if (inputId === "histSearchInput") renderBillsLog();
-      else if (inputId === "duesSearchInput") renderFilteredDuesList();
-      else if (inputId === "auditSearchInput") renderAuditList();
-      else if (inputId === "pNm") { autoCapitalizePatientName(); saveDraftBill(); }
-      else if (inputId === "srchMedBillQuery") { doSearchBillsByMed(); }
-      else if (inputId.indexOf("medInp_") === 0) {
-        var rId = parseInt(inputId.replace("medInp_", ""), 10);
-        if (!isNaN(rId)) { onM(rId); saveDraftBill(); }
-      }
-      showVoiceToast("✅ सुना गया: " + spoken, "#22c55e", 2200);
-    }
+    if (spoken) applySpokenResultToInput(inputId, spoken);
   };
   rec.onerror = function(e) {
     var code = (e && e.error) || "";
-    var msg = "Voice error: " + (code || "try again");
     if (code === "not-allowed" || code === "service-not-allowed") {
-      msg = "🎤 Mic permission denied! Phone Settings → App Permissions → Microphone ON karein.";
-    } else if (code === "no-speech") {
+      // Android WebView blocks webkitSpeechRecognition even when Mic permission is ON -> focus input for Gboard Mic
+      fallbackToKeyboardVoice(inputId);
+      return;
+    }
+    var msg = "Voice error: " + (code || "try again");
+    if (code === "no-speech") {
       msg = "🎤 Koi aawaz nahi sunai di — phir se try karein.";
     } else if (code === "network") {
       msg = "📡 Voice Search ke liye internet zaroori hai.";
@@ -2119,7 +2169,7 @@ function startVoiceSearch(inputId, triggerBtn) {
   } catch (err) {
     _activeVoiceRec = null;
     if (triggerBtn) triggerBtn.classList.remove("voice-active");
-    showVoiceToast("⚠️ Mic start nahi hua: " + err.message, "#ef4444", 3000);
+    fallbackToKeyboardVoice(inputId);
   }
 }
 
@@ -5088,8 +5138,72 @@ function getMrPhone(mrName) {
   return "";
 }
 
+function populateMrContactsDropdown() {
+  var sel = document.getElementById("mcNameSelect");
+  var inp = document.getElementById("mcNameInput");
+  if (!sel) return;
+
+  var savedMap = {};
+  try { savedMap = JSON.parse(localStorage.getItem("mahajan_mr_contacts") || "{}"); } catch (e) {}
+  var savedLower = {};
+  Object.keys(savedMap).forEach(function(k) {
+    savedLower[String(k || "").trim().toLowerCase()] = true;
+  });
+
+  var mrSet = {};
+  var addCandidate = function(raw) {
+    var clean = String(raw || "").trim();
+    if (!clean || clean === "-" || clean.toLowerCase() === "unknown mr" || clean.toLowerCase() === "other mr") return;
+    if (savedLower[clean.toLowerCase()]) return;
+    mrSet[clean] = true;
+  };
+
+  (unpaidBillsCache || []).forEach(function(it) {
+    addCandidate(it.mrCompany || it.companyAndMr || it.company || it.mr || it.supplier);
+  });
+  (mData || []).forEach(function(m) {
+    addCandidate(m.mrCompany || m.companyAndMr || m.company || m.mr || m.supplier);
+  });
+  try {
+    var histMeta = JSON.parse(localStorage.getItem("mahajan_stock_med_meta") || "{}");
+    Object.keys(histMeta).forEach(function(k) {
+      if (histMeta[k] && histMeta[k].mrCompany) addCandidate(histMeta[k].mrCompany);
+    });
+  } catch (e) {}
+
+  var names = Object.keys(mrSet).sort(function(a, b) { return a.localeCompare(b); });
+  var h = "<option value=''>-- Select MR (" + names.length + " pending) --</option>";
+  names.forEach(function(n) {
+    var safe = n.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    h += "<option value="" + safe + "">" + safe + "</option>";
+  });
+  h += "<option value='__manual__'>✍️ Other / Type Manually</option>";
+  sel.innerHTML = h;
+  sel.value = "";
+  if (inp) { inp.value = ""; inp.style.display = "none"; }
+}
+
+function onMrContactSelectChange() {
+  var sel = document.getElementById("mcNameSelect");
+  var inp = document.getElementById("mcNameInput");
+  if (!sel || !inp) return;
+  if (sel.value === "__manual__") {
+    inp.style.display = "block";
+    inp.value = "";
+    inp.focus();
+  } else {
+    inp.style.display = "none";
+    inp.value = sel.value || "";
+    if (sel.value) {
+      var ph = document.getElementById("mcPhoneInput");
+      if (ph) ph.focus();
+    }
+  }
+}
+
 function openMrContactsModal() {
   document.getElementById("mrContactsModal").style.display = "flex";
+  populateMrContactsDropdown();
   renderMrContactsList();
   pushSettingsToCloud();
 }
@@ -5099,15 +5213,24 @@ function closeMrContactsModal() {
 }
 
 function saveMrContact() {
-  var nm = (document.getElementById("mcNameInput").value || "").trim();
+  var sel = document.getElementById("mcNameSelect");
+  var inp = document.getElementById("mcNameInput");
+  var nm = "";
+  if (sel && sel.value && sel.value !== "__manual__") {
+    nm = sel.value.trim();
+  } else if (inp) {
+    nm = (inp.value || "").trim();
+  }
   var ph = (document.getElementById("mcPhoneInput").value || "").replace(/[^0-9]/g, "");
-  if (!nm || ph.length < 10) { alert("MR Name aur 10-digit mobile number daalein."); return; }
+  if (!nm || ph.length < 10) { alert("MR Name select/enter karein aur 10-digit mobile number daalein."); return; }
   if (ph.length === 10) ph = "91" + ph;
   var map = JSON.parse(localStorage.getItem("mahajan_mr_contacts") || "{}");
   map[nm] = ph;
   localStorage.setItem("mahajan_mr_contacts", JSON.stringify(map));
-  document.getElementById("mcNameInput").value = "";
+  if (inp) { inp.value = ""; inp.style.display = "none"; }
+  if (sel) sel.value = "";
   document.getElementById("mcPhoneInput").value = "";
+  populateMrContactsDropdown();
   renderMrContactsList();
   pushSettingsToCloud();
 }
@@ -5116,7 +5239,9 @@ function deleteMrContact(nm) {
   var map = JSON.parse(localStorage.getItem("mahajan_mr_contacts") || "{}");
   delete map[nm];
   localStorage.setItem("mahajan_mr_contacts", JSON.stringify(map));
+  populateMrContactsDropdown();
   renderMrContactsList();
+  pushSettingsToCloud();
 }
 
 function renderMrContactsList() {
